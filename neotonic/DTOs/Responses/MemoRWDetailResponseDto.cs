@@ -1,4 +1,5 @@
-﻿namespace neotonic.DTOs
+﻿using neotonic.DTOs.Responses;
+namespace neotonic.DTOs   
 {
     public class MemoRWDetailResponseDto
     {
@@ -16,7 +17,7 @@
         public decimal Quantity { get; set; }
         public decimal Tear { get; set; }
         public decimal BWeight { get; set; }          // Quantity + Tear
-
+        public List<SampleResponseDto> Samples { get; set; } = new();
         public int? ShelfId { get; set; }
         public string? ShelfLabel { get; set; }       // e.g. "I1-A03"
     }

@@ -83,7 +83,7 @@ namespace neotonic.Controllers
             return Ok(await ToResponseDto(review.Id));
         }
 
-        [Authorize(Roles = "Admin, Sales")]
+        [Authorize(Roles = "Admin, Sales, Technical")]
         [HttpPut("update/{id}")]
         public async Task<IActionResult> Update(int id, UpdateContractReviewDto dto)
         {

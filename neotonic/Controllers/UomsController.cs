@@ -69,14 +69,14 @@ namespace neotonic.Controllers
         [HttpGet("by-barcode/{barcode}")]
         public async Task<IActionResult> GetByBarcode(string barcode)
         {
-            var trimmed = barcode.Trim();
-
+            var raw = barcode.Trim();
+            var normalized = raw.Length < 8 ? raw.PadLeft(8, '0') : raw;
             var box = await _context.UOMs
                 .Include(u => u.Location).ThenInclude(l => l.Inventory)
                 .Include(u => u.Shelf).ThenInclude(s => s!.Location).ThenInclude(l => l.Inventory)
                 .Include(u => u.Material)
                 .Include(u => u.Product)
-                .FirstOrDefaultAsync(u => u.Barcode == trimmed);
+                .FirstOrDefaultAsync(u => u.Barcode == normalized);
 
             if (box is null) return NotFound(new { message = "Box not found" });
 

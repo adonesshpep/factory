@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using neotonic.DTOs;
+using neotonic.DTOs.Responses;
 using neotonic.Models;
 using neotonic.Services;
 
@@ -60,6 +61,7 @@ namespace neotonic.Controllers
             return Ok(await ToResponseDto(memo.Id));
         }
 
+        [Authorize(Roles = "Admin, Warehouse, Warehouse Keeper")]
         [HttpPut("update/{id}")]
         public async Task<IActionResult> Update(int id, UpdateMemoRWInDto dto)
         {
@@ -219,7 +221,8 @@ namespace neotonic.Controllers
             if (!long.TryParse(dto.Barcode.Trim(), out var parsedNumber) || parsedNumber <= 0)
                 return BadRequest(new { message = "Barcode must be a positive numeric value" });
 
-            var barcode = dto.Barcode.Trim();
+            var rawBarcode = dto.Barcode.Trim();
+            var barcode = rawBarcode.Length < 8 ? rawBarcode.PadLeft(8, '0') : rawBarcode;
             var barcodeExists = await _context.UOMs.AnyAsync(u => u.Barcode == barcode);
             if (barcodeExists) return Conflict(new { message = "A box with this barcode already exists" });
 
@@ -541,13 +544,24 @@ namespace neotonic.Controllers
             var memo = await _context.MemoRWIns
                 .Include(m => m.PurchaseOrder)
                     .ThenInclude(p => p.ContractReview)
-                    .ThenInclude(c => c.RFQ)
-                    .ThenInclude(r => r.Material)
+                        .ThenInclude(c => c.Supplier)
+                .Include(m => m.PurchaseOrder)
+                    .ThenInclude(p => p.ContractReview)
+                        .ThenInclude(c => c.RFQ)
+                            .ThenInclude(r => r.Material)
                 .Include(m => m.Worker)
-                .Include(m => m.Details).ThenInclude(d => d.Uom).ThenInclude(u => u.Material)
-                .Include(m => m.Details).ThenInclude(d => d.Uom).ThenInclude(u => u.Shelf).ThenInclude(s => s!.Location).ThenInclude(l => l.Inventory)
+                .Include(m => m.Details)
+                    .ThenInclude(d => d.Uom)
+                        .ThenInclude(u => u.Material)
+                .Include(m => m.Details)
+                    .ThenInclude(d => d.Uom)
+                        .ThenInclude(u => u.Samples)
                 .FirstAsync(m => m.Id == id);
-            var rfqMaterial = memo.PurchaseOrder.ContractReview.RFQ.Material;
+
+            var supplier = memo.PurchaseOrder?.ContractReview?.Supplier;
+            var review = memo.PurchaseOrder?.ContractReview;
+            var material = review?.RFQ?.Material;
+
             return new MemoRWInResponseDto
             {
                 Id = memo.Id,
@@ -555,20 +569,67 @@ namespace neotonic.Controllers
                 MemoDate = memo.MemoDate,
                 PurchaseOrderId = memo.PurchaseOrderId,
                 PurchaseOrderNumber = memo.PurchaseOrder.Number,
+
+                MaterialId = material?.Id,
+                MaterialNumber = material?.MaterialNumber,
+                MaterialNameEn = material?.NameEn,
+                MaterialNameAr = material?.NameAr,
+
+                SupplierId = supplier?.Id,
+                SupplierNumber = supplier?.SupplierNumber,
+                SupplierNameEn = supplier?.NameEn,
+                SupplierNameAr = supplier?.NameAr,
+
                 WorkerId = memo.WorkerId,
                 WorkerNumber = memo.Worker.WorkerNumber,
                 WorkerNameEn = memo.Worker.NameEn,
                 WorkerNameAr = memo.Worker.NameAr,
-                MaterialId = rfqMaterial.Id,
-                MaterialNumber = rfqMaterial.MaterialNumber,
-                MaterialNameEn = rfqMaterial.NameEn,
-                MaterialNameAr = rfqMaterial.NameAr,
                 Notes = memo.Notes,
                 IsActive = memo.IsActive,
-                Details = memo.Details.Select(ToDetailDtoStatic).ToList()
+                Details = memo.Details
+                    .OrderBy(d => d.Uom.Barcode)
+                    .Select(d => new MemoRWDetailResponseDto
+                    {
+                        Id = d.Id,
+                        MemoId = d.MemoId,
+                        UomId = d.UomId,
+                        UomBarcode = d.Uom.Barcode,
+                        MaterialId = d.Uom.MaterialId!.Value,
+                        MaterialNumber = d.Uom.Material!.MaterialNumber,
+                        MaterialNameEn = d.Uom.Material.NameEn,
+                        MaterialNameAr = d.Uom.Material.NameAr,
+                        Quantity = d.Uom.Quantity,
+                        Tear = d.Tear,
+                        BWeight = d.Uom.Quantity + d.Tear,
+                        ShelfId = d.Uom.ShelfId,
+                        ShelfLabel = null,
+                        Samples = d.Uom.Samples
+                            .Where(s => s.IsActive && s.SampleType == SampleTypes.Delivery)
+                            .OrderByDescending(s => s.SampleDate).ThenByDescending(s => s.Id)
+                            .Select(s => new SampleResponseDto
+                            {
+                                Id = s.Id,
+                                Number = s.Number,
+                                SampleType = s.SampleType,
+                                SampleDate = s.SampleDate,
+                                SupplierId = supplier?.Id,
+                                SupplierNumber = supplier?.SupplierNumber,
+                                SupplierNameEn = supplier?.NameEn,
+                                SupplierNameAr = supplier?.NameAr,
+                                ContractReviewId = review?.Id,
+                                ContractReviewNumber = review?.Number,
+                                MaterialId = d.Uom.MaterialId!.Value,
+                                MaterialNumber = d.Uom.Material!.MaterialNumber,
+                                MaterialNameEn = d.Uom.Material.NameEn,
+                                MaterialNameAr = d.Uom.Material.NameAr,
+                                UomId = s.UomId,
+                                UomBarcode = d.Uom.Barcode,
+                                Notes = s.Notes,
+                                IsActive = s.IsActive
+                            }).ToList()
+                    }).ToList()
             };
         }
-
         private async Task<MemoRWDetailResponseDto> ToDetailDto(int detailId)
         {
             var d = await _context.MemoRWDetails

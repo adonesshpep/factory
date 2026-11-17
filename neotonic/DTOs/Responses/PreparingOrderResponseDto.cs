@@ -15,6 +15,7 @@
         public List<DryingReportResponseDto> DryingReports { get; set; } = new();
         public List<SterilizationReportResponseDto> SterilizationReports { get; set; } = new();
         public string? Notes { get; set; }
+        public List<PreparingOrderScrapDto> Scrap { get; set; } = new();
         public bool IsActive { get; set; }
 
         public bool IsCompleted { get; set; }

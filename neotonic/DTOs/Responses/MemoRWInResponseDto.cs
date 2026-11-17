@@ -17,6 +17,10 @@
         public string? MaterialNumber { get; set; }
         public string? MaterialNameEn { get; set; }
         public string? MaterialNameAr { get; set; }
+        public int? SupplierId { get; set; }
+        public string? SupplierNumber { get; set; }
+        public string? SupplierNameEn { get; set; }
+        public string? SupplierNameAr { get; set; }
         public string? Notes { get; set; }
         public bool IsActive { get; set; }
 

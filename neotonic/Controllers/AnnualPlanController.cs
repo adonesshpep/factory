@@ -13,7 +13,7 @@ namespace neotonic.Controllers
     [Route("api/annualplans")]
     [ApiController]
     [Authorize(Policy = "ActiveUser")]
-    [Authorize(Roles ="Admin")]
+    //[Authorize(Roles ="Admin")]
     public class AnnualPlansController : ControllerBase
     {
         private readonly AppDbContext _context;
@@ -25,6 +25,7 @@ namespace neotonic.Controllers
             _auditLogService = auditLogService;
         }
 
+        [Authorize(Roles = "Admin, Technical")]
         [HttpPost("create")]
         public async Task<IActionResult> Create(CreateAnnualPlanDto dto)
         {
@@ -83,6 +84,7 @@ namespace neotonic.Controllers
             return Ok(await ToResponseDto(plan.Id));
         }
 
+        [Authorize(Roles = "Admin, Technical")]
         [HttpPut("update/{id}")]
         public async Task<IActionResult> Update(int id, UpdateAnnualPlanDto dto)
         {
@@ -239,7 +241,7 @@ namespace neotonic.Controllers
             return Ok(await ToResponseDto(id));
         }
 
-        [Authorize(Roles = "Admin")]
+        [Authorize(Roles = "Admin, Technical, Manager")]
         [HttpPut("status/{id}")]
         public async Task<IActionResult> ChangeStatus(int id, ChangeStatusDto dto)
         {

@@ -774,6 +774,7 @@ namespace neotonic.Controllers
                 .FirstAsync(o => o.Id == id);
 
             var dto = ToDto(order);
+
             var protocolLocations = await _context.GetProtocolLocationsAsync(order.ProtocolId);
             dto.Steps = protocolLocations.Select((l, i) => new PreparingStepInfoDto
             {
@@ -910,6 +911,69 @@ namespace neotonic.Controllers
                     UserId = r.UserId,
                     CreatedAt = r.CreatedAt
                 }).ToListAsync();
+
+            if (dto.TransferOrder is not null)
+            {
+                var initialBoxIds = dto.TransferOrder.Lines.Select(l => l.UomId).ToList();
+
+                if (initialBoxIds.Count > 0)
+                {
+                    var scrapChildren = await _context.UOMs
+                        .Where(u => u.LocationId == LocationIds.Scrap
+                                    && u.ParentUomId != null
+                                    && initialBoxIds.Contains(u.ParentUomId!.Value))
+                        .Select(u => new
+                        {
+                            u.Id,
+                            u.Barcode,
+                            u.ParentUomId,
+                            ParentBarcode = u.Parent!.Barcode,
+                            u.Quantity
+                        })
+                        .ToListAsync();
+
+                    if (scrapChildren.Count > 0)
+                    {
+                        var childIds = scrapChildren.Select(c => c.Id).ToList();
+
+                        var moves = await _context.StockMoves
+                            .Where(m => childIds.Contains(m.UomId) && m.ToLocationId == LocationIds.Scrap)
+                            .ToListAsync();
+
+                        var latestMoveByChild = moves
+                            .GroupBy(m => m.UomId)
+                            .ToDictionary(
+                                g => g.Key,
+                                g => g.OrderByDescending(m => m.MoveDate).ThenByDescending(m => m.Id).First());
+
+                        var locationIds = latestMoveByChild.Values.Select(m => m.FromLocationId).Distinct().ToList();
+                        var locations = await _context.Locations
+                            .Where(l => locationIds.Contains(l.Id))
+                            .ToDictionaryAsync(l => l.Id);
+
+                        dto.Scrap = scrapChildren.Select(c =>
+                        {
+                            latestMoveByChild.TryGetValue(c.Id, out var move);
+                            Location? loc = null;
+                            if (move is not null) locations.TryGetValue(move.FromLocationId, out loc);
+
+                            return new PreparingOrderScrapDto
+                            {
+                                UomId = c.Id,
+                                UomBarcode = c.Barcode,
+                                ParentUomId = c.ParentUomId,
+                                ParentUomBarcode = c.ParentBarcode,
+                                Quantity = c.Quantity,
+                                StepLocationId = move?.FromLocationId ?? 0,
+                                StepLocationCode = loc?.Code ?? string.Empty,
+                                StepLocationNameEn = loc?.NameEn ?? string.Empty,
+                                StepLocationNameAr = loc?.NameAr ?? string.Empty,
+                                CreatedAt = move?.MoveDate ?? DateTime.UtcNow
+                            };
+                        }).ToList();
+                    }
+                }
+            }
 
             return dto;
         }

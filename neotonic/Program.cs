@@ -12,7 +12,6 @@ var builder = WebApplication.CreateBuilder(args);
 
 // Add services to the container.
 builder.Services.AddControllers();
-//builder.Services.AddOpenApi();
 builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen(options =>
 {
@@ -64,6 +63,7 @@ builder.Services.AddAuthentication(options =>
             Encoding.UTF8.GetBytes(builder.Configuration["Jwt:Key"]!))
     };
 });
+
 builder.Services.AddScoped<IAuditLogService, AuditLogService>();
 builder.Services.AddScoped<IAuthorizationHandler, ActiveUserHandler>();
 
@@ -72,6 +72,7 @@ builder.Services.AddAuthorization(options =>
     options.AddPolicy("ActiveUser", policy =>
         policy.Requirements.Add(new ActiveUserRequirement()));
 });
+
 builder.Services.AddCors(options =>
 {
     options.AddPolicy("AllowAll", policy =>
@@ -81,10 +82,14 @@ builder.Services.AddCors(options =>
               .AllowAnyMethod();
     });
 });
+
 builder.Services.AddScoped<ITransferOrderService, TransferOrderService>();
 builder.Services.AddScoped<INotificationService, NotificationService>();
+
 // ---- Build happens ONLY after all services are registered ----
 var app = builder.Build();
+
+// ---- Migrate database on every startup/deploy ----
 using (var scope = app.Services.CreateScope())
 {
     var services = scope.ServiceProvider;
@@ -99,11 +104,13 @@ using (var scope = app.Services.CreateScope())
         logger.LogError(ex, "An error occurred while migrating the database.");
     }
 }
+
+// ---- Seed roles and admin ----
 using (var scope = app.Services.CreateScope())
 {
     var roleManager = scope.ServiceProvider.GetRequiredService<RoleManager<IdentityRole>>();
     var userManager = scope.ServiceProvider.GetRequiredService<UserManager<AppUser>>();
-    string[] roles = { "Admin", "Technical", "Manager", "Sales", "Lab", "User", "Production", "Accounting", "Warehouse", "Maintenance" , "Financial Manager" , "Warehouse Keeper", "Marketing Manager", "Marketing Representative","HR", "Quality Manager","QA","MultiRoles","Root" };
+    string[] roles = { "Admin", "Technical", "Manager", "Sales", "Lab", "User", "Production", "Accounting", "Warehouse", "Maintenance", "Financial Manager", "Warehouse Keeper", "Marketing Manager", "Marketing Representative", "HR", "Quality Manager", "QA", "MultiRoles", "Root" };
 
     foreach (var role in roles)
     {
@@ -134,28 +141,41 @@ using (var scope = app.Services.CreateScope())
         }
         else
         {
-            // Log or throw — don't silently ignore a failed admin seed
             var errors = string.Join(", ", result.Errors.Select(e => e.Description));
             throw new Exception($"Failed to seed admin user: {errors}");
         }
     }
 }
-// Configure the HTTP request pipeline.
-if (app.Environment.IsDevelopment())
+
+// ---- HTTP request pipeline (order matters) ----
+
+// Swagger: always in Development; in other environments only if Swagger:Enabled=true
+var enableSwagger = app.Environment.IsDevelopment()
+                    || app.Configuration.GetValue<bool>("Swagger:Enabled");
+if (enableSwagger)
 {
-    app.MapOpenApi();
-}
-app.UseCors("AllowAll");
-if (app.Environment.IsDevelopment())
-{
-}
     app.UseSwagger();
-    app.UseSwaggerUI(); // This generates the interactive webpage
-app.UseHttpsRedirection();
+    app.UseSwaggerUI();
+}
 
-    app.UseAuthentication();   // <-- you were missing this too — must come before UseAuthorization
-    app.UseAuthorization();
+// Serve the React build from wwwroot
+app.UseDefaultFiles();   // maps "/" to index.html (must come before UseStaticFiles)
+app.UseStaticFiles();
 
-    app.MapControllers();
+// Only enable this once the server has HTTPS configured; on plain HTTP it does nothing useful
+// app.UseHttpsRedirection();
 
-    app.Run();
+app.UseCors("AllowAll");
+
+app.UseAuthentication();   // must come before UseAuthorization
+app.UseAuthorization();
+
+app.MapControllers();
+
+// Unknown /api/* routes stay real 404s instead of returning index.html
+app.MapFallback("/api/{**path}", () => Results.NotFound());
+
+// Everything else goes to React (so refreshing /products works)
+app.MapFallbackToFile("index.html");
+
+app.Run();
