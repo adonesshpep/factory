@@ -131,7 +131,9 @@ namespace neotonic.Models
         RFQCreated = 20,
         ContractReviewCreated = 21,
         PurchaseOrderCreated = 22,   // reserved
-        AnnualPlanCreated = 23       // reserved
+        AnnualPlanCreated = 23,   // reserved
+       [Description("صيانة مجدولة|Maintenance scheduled")]
+        MaintenanceScheduled = 30
     }
     public enum PreparingSteps
     {
@@ -139,5 +141,48 @@ namespace neotonic.Models
         [Description("التنقية|Purification")] Purification = 2,
         [Description("التعقيم|Sterilization")] Sterilization = 3,
         [Description("التجفيف|Drying")] Drying = 4
+    }
+    public enum JobNatures
+    {
+        [Description("كهربائي|Electrical")] Electrical = 1,
+        [Description("ميكانيكي|Mechanical")] Mechanical = 2,
+        [Description("قطع غيار|Spare Parts")] SpareParts = 3,
+        [Description("أخرى|Other")] Other = 4
+    }
+
+    public enum RepairNatures
+    {
+        [Description("صيانة|Maintenance")] Maintenance = 1,
+        [Description("إصلاح|Fixing")] Fixing = 2,
+        [Description("تعديل|Modifying")] Modifying = 3,
+        [Description("تركيب|Installing")] Installing = 4
+    }
+
+    public enum FixTypes
+    {
+        [Description("إصلاح داخلي|Internal Fix")] Internal = 1,
+        [Description("إصلاح خارجي|External Fix")] External = 2
+    }
+
+    public enum TechnicalWorkOrderStatuses
+    {
+        [Description("جديد|New")] New = 1,
+        [Description("مستلم|Received")] Received = 2,
+        [Description("مكتمل|Completed")] Completed = 3,
+        [Description("ملغي|Cancelled")] Cancelled = 4
+    }
+
+    public enum SparePartStatuses
+    {
+        [Description("جديد|New")] New = 1,
+        [Description("مستخدم|Used")] Used = 2,
+        [Description("مستبدل|Replaced")] Replaced = 3,
+        [Description("تالف|Damaged")] Damaged = 4
+    }
+    public enum MaintenanceScheduleStatuses
+    {
+        [Description("مسودة|Draft")] Draft = 1,
+        [Description("نشط|Active")] Active = 2,
+        [Description("مؤرشف|Archived")] Archived = 3
     }
 }

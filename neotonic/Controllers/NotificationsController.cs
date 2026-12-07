@@ -33,7 +33,14 @@ namespace neotonic.Controllers
                 .Where(n => n.UserId == userId || (n.UserId == null && roles.Contains(n.Role)));
 
             var unreadCount = await visible.CountAsync(n => !n.IsRead);
-
+            // Maintenance reminder generator.
+            // Runs when the caller has the "Maintenance" role. Inserts one notification
+            // per scheduled maintenance cell per day, from the first day of the scheduled
+            // week until CompletedAt is set or the week ends.
+            if (roles.Contains("Maintenance"))
+            {
+                await GenerateMaintenanceRemindersAsync();
+            }
             var query = unreadOnly ? visible.Where(n => !n.IsRead) : visible;
 
             var ordered = query.OrderByDescending(n => n.CreatedAt).ThenByDescending(n => n.Id);
@@ -121,6 +128,63 @@ namespace neotonic.Controllers
             await _context.SaveChangesAsync();
 
             return Ok(new { markedRead = unread.Count });
+        }
+        private async Task GenerateMaintenanceRemindersAsync()
+        {
+            var today = DateTime.UtcNow.Date;
+            var year = today.Year;
+            var month = today.Month;
+
+            // Week-of-month (1..4). Week 1 = days 1-7, week 2 = 8-14, week 3 = 15-21, week 4 = 22-end.
+            var week = ((today.Day - 1) / 7) + 1;
+            if (week > 4) week = 4;
+
+            var activeSchedule = await _context.MaintenanceSchedules
+                .Include(s => s.Details).ThenInclude(d => d.Machine)
+                .FirstOrDefaultAsync(s => s.Year == year
+                                          && s.Status == MaintenanceScheduleStatuses.Active
+                                          && s.IsActive);
+            if (activeSchedule is null) return;
+
+            var dueCells = activeSchedule.Details
+                .Where(d => d.Month == month && d.Week == week && d.CompletedAt == null)
+                .ToList();
+            if (dueCells.Count == 0) return;
+
+            var cellIds = dueCells.Select(d => d.Id).ToList();
+
+            // Which cells already have a notification today?
+            var alreadyNotifiedIds = await _context.Notifications
+                .Where(n => n.RelatedType == NotificationRelatedTypes.MaintenanceScheduled
+                            && n.RelatedId.HasValue
+                            && cellIds.Contains(n.RelatedId.Value)
+                            && n.CreatedAt.Date == today)
+                .Select(n => n.RelatedId!.Value)
+                .Distinct()
+                .ToListAsync();
+
+            var toNotify = dueCells
+                .Where(d => !alreadyNotifiedIds.Contains(d.Id))
+                .ToList();
+
+            if (toNotify.Count == 0) return;
+
+            foreach (var cell in toNotify)
+            {
+                var msg = $"Scheduled maintenance for machine {cell.Machine.MachineNumber} - {cell.Machine.NameEn} (week {week} of month {month})";
+                _context.Notifications.Add(new Notification
+                {
+                    Role = "Maintenance",
+                    UserId = null,
+                    Message = msg.Length > 1000 ? msg[..1000] : msg,
+                    RelatedType = NotificationRelatedTypes.MaintenanceScheduled,
+                    RelatedId = cell.Id,
+                    CreatedAt = DateTime.UtcNow,
+                    IsRead = false
+                });
+            }
+
+            await _context.SaveChangesAsync();
         }
     }
 }

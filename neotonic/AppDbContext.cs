@@ -538,6 +538,10 @@ public class AppDbContext : IdentityDbContext<AppUser>
     public DbSet<DryingReport> DryingReports { get; set; }
     public DbSet<EmployeeFeedback> EmployeeFeedbacks { get; set; }
     public DbSet<EmployeeFeedbackAnswer> EmployeeFeedbackAnswers { get; set; }
+    public DbSet<TechnicalWorkOrder> TechnicalWorkOrders { get; set; }
+    public DbSet<TechnicalWorkOrderSparePart> TechnicalWorkOrderSpareParts { get; set; }
+    public DbSet<MaintenanceSchedule> MaintenanceSchedules { get; set; }
+    public DbSet<MaintenanceScheduleDetail> MaintenanceScheduleDetails { get; set; }
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         base.OnModelCreating(modelBuilder);
@@ -1084,6 +1088,44 @@ public class AppDbContext : IdentityDbContext<AppUser>
                 t.HasCheckConstraint("ck_feedback_answers_question", "[question_number] BETWEEN 1 AND 10");
                 t.HasCheckConstraint("ck_feedback_answers_score", "[score] IN (2, 4, 6, 8, 10)");
             }));
+        modelBuilder.HasSequence<long>("technical_work_order_number_seq").StartsAt(1).IncrementsBy(1);
+
+        modelBuilder.Entity<TechnicalWorkOrder>(entity =>
+        {
+            entity.Property(w => w.Number)
+                  .HasDefaultValueSql("NEXT VALUE FOR technical_work_order_number_seq")
+                  .Metadata.SetAfterSaveBehavior(PropertySaveBehavior.Ignore);
+
+            entity.HasOne(w => w.Department).WithMany()
+                  .HasForeignKey(w => w.DepartmentId).OnDelete(DeleteBehavior.Restrict);
+
+            entity.HasOne(w => w.Machine).WithMany()
+                  .HasForeignKey(w => w.MachineId).OnDelete(DeleteBehavior.Restrict);
+
+            entity.HasOne(w => w.Technician).WithMany()
+                  .HasForeignKey(w => w.TechnicianId).OnDelete(DeleteBehavior.Restrict);
+
+            entity.HasMany(w => w.SpareParts).WithOne(p => p.TechnicalWorkOrder)
+                  .HasForeignKey(p => p.TechnicalWorkOrderId).OnDelete(DeleteBehavior.Cascade);
+        });
+        modelBuilder.Entity<MaintenanceSchedule>(entity =>
+        {
+            entity.HasIndex(s => s.Year)
+                  .IsUnique()
+                  .HasFilter("[status] = 2")   // only one Active per year
+                  .HasDatabaseName("ix_maintenance_schedules_active_year");
+
+            entity.HasMany(s => s.Details).WithOne(d => d.MaintenanceSchedule)
+                  .HasForeignKey(d => d.MaintenanceScheduleId)
+                  .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<MaintenanceScheduleDetail>(entity =>
+        {
+            entity.HasOne(d => d.Machine).WithMany()
+                  .HasForeignKey(d => d.MachineId)
+                  .OnDelete(DeleteBehavior.Restrict);
+        });
     }
 
 }

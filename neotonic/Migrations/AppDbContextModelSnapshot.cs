@@ -23,6 +23,8 @@ namespace neotonic.Migrations
 
             modelBuilder.HasSequence("memo_rw_in_number_seq");
 
+            modelBuilder.HasSequence("technical_work_order_number_seq");
+
             modelBuilder.HasSequence("uom_material_seq");
 
             modelBuilder.HasSequence("uom_product_seq");
@@ -1578,6 +1580,94 @@ namespace neotonic.Migrations
                     b.ToTable("machines");
                 });
 
+            modelBuilder.Entity("neotonic.Models.MaintenanceSchedule", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime2")
+                        .HasColumnName("created_at");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("bit")
+                        .HasColumnName("is_active");
+
+                    b.Property<int>("Status")
+                        .HasColumnType("int")
+                        .HasColumnName("status");
+
+                    b.Property<int>("Year")
+                        .HasColumnType("int")
+                        .HasColumnName("year");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Year")
+                        .IsUnique()
+                        .HasDatabaseName("ix_maintenance_schedules_active_year")
+                        .HasFilter("[status] = 2");
+
+                    b.HasIndex(new[] { "Year" }, "ix_maintenance_schedules_active_year")
+                        .IsUnique()
+                        .HasDatabaseName("ix_maintenance_schedules_active_year1");
+
+                    b.ToTable("maintenance_schedules");
+                });
+
+            modelBuilder.Entity("neotonic.Models.MaintenanceScheduleDetail", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<DateTime?>("CompletedAt")
+                        .HasColumnType("datetime2")
+                        .HasColumnName("completed_at");
+
+                    b.Property<string>("CompletedByUserId")
+                        .HasMaxLength(450)
+                        .HasColumnType("nvarchar(450)")
+                        .HasColumnName("completed_by_user_id");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime2")
+                        .HasColumnName("created_at");
+
+                    b.Property<int>("MachineId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("MaintenanceScheduleId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("Month")
+                        .HasColumnType("int")
+                        .HasColumnName("month");
+
+                    b.Property<string>("Notes")
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)")
+                        .HasColumnName("notes");
+
+                    b.Property<int>("Week")
+                        .HasColumnType("int")
+                        .HasColumnName("week");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("MachineId");
+
+                    b.HasIndex(new[] { "MaintenanceScheduleId", "MachineId", "Month", "Week" }, "ix_maintenance_schedule_details_cell")
+                        .IsUnique();
+
+                    b.ToTable("maintenance_schedule_details");
+                });
+
             modelBuilder.Entity("neotonic.Models.Material", b =>
                 {
                     b.Property<int>("Id")
@@ -3048,6 +3138,134 @@ namespace neotonic.Migrations
                     b.ToTable("supplier_return_orders");
                 });
 
+            modelBuilder.Entity("neotonic.Models.TechnicalWorkOrder", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<DateTime?>("CompletedAt")
+                        .HasColumnType("datetime2")
+                        .HasColumnName("completed_at");
+
+                    b.Property<int>("DepartmentId")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("EstimatedPeriodHours")
+                        .HasColumnType("int")
+                        .HasColumnName("estimated_period_hours");
+
+                    b.Property<int?>("FixType")
+                        .HasColumnType("int")
+                        .HasColumnName("fix_type");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("bit")
+                        .HasColumnName("is_active");
+
+                    b.Property<int>("JobNature")
+                        .HasColumnType("int")
+                        .HasColumnName("job_nature");
+
+                    b.Property<string>("Location")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)")
+                        .HasColumnName("location");
+
+                    b.Property<int?>("MachineId")
+                        .HasColumnType("int");
+
+                    b.Property<long>("Number")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasColumnName("number")
+                        .HasDefaultValueSql("NEXT VALUE FOR technical_work_order_number_seq");
+
+                    b.Property<DateTime>("OrderDate")
+                        .HasColumnType("datetime2")
+                        .HasColumnName("order_date");
+
+                    b.Property<DateTime?>("ReceivedAt")
+                        .HasColumnType("datetime2")
+                        .HasColumnName("received_at");
+
+                    b.Property<int>("RepairNature")
+                        .HasColumnType("int")
+                        .HasColumnName("repair_nature");
+
+                    b.Property<string>("RepairNotes")
+                        .HasMaxLength(4000)
+                        .HasColumnType("nvarchar(4000)")
+                        .HasColumnName("repair_notes");
+
+                    b.Property<string>("RequiredJob")
+                        .IsRequired()
+                        .HasMaxLength(4000)
+                        .HasColumnType("nvarchar(4000)")
+                        .HasColumnName("required_job");
+
+                    b.Property<int>("Status")
+                        .HasColumnType("int")
+                        .HasColumnName("status");
+
+                    b.Property<int?>("TechnicianId")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("DepartmentId");
+
+                    b.HasIndex("MachineId");
+
+                    b.HasIndex("TechnicianId");
+
+                    b.HasIndex(new[] { "Number" }, "ix_technical_work_orders_number")
+                        .IsUnique();
+
+                    b.ToTable("technical_work_orders");
+                });
+
+            modelBuilder.Entity("neotonic.Models.TechnicalWorkOrderSparePart", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)")
+                        .HasColumnName("name");
+
+                    b.Property<string>("Notes")
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)")
+                        .HasColumnName("notes");
+
+                    b.Property<string>("SerialNumber")
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)")
+                        .HasColumnName("serial_number");
+
+                    b.Property<int>("Status")
+                        .HasColumnType("int")
+                        .HasColumnName("status");
+
+                    b.Property<int>("TechnicalWorkOrderId")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("TechnicalWorkOrderId");
+
+                    b.ToTable("technical_work_order_spare_parts");
+                });
+
             modelBuilder.Entity("neotonic.Models.TransferOrder", b =>
                 {
                     b.Property<int>("Id")
@@ -3748,6 +3966,25 @@ namespace neotonic.Migrations
                     b.Navigation("Department");
                 });
 
+            modelBuilder.Entity("neotonic.Models.MaintenanceScheduleDetail", b =>
+                {
+                    b.HasOne("neotonic.Models.Machine", "Machine")
+                        .WithMany()
+                        .HasForeignKey("MachineId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("neotonic.Models.MaintenanceSchedule", "MaintenanceSchedule")
+                        .WithMany("Details")
+                        .HasForeignKey("MaintenanceScheduleId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Machine");
+
+                    b.Navigation("MaintenanceSchedule");
+                });
+
             modelBuilder.Entity("neotonic.Models.Material", b =>
                 {
                     b.HasOne("neotonic.Models.Category", "Category")
@@ -4225,6 +4462,42 @@ namespace neotonic.Migrations
                     b.Navigation("TransferOrder");
                 });
 
+            modelBuilder.Entity("neotonic.Models.TechnicalWorkOrder", b =>
+                {
+                    b.HasOne("neotonic.Models.Department", "Department")
+                        .WithMany()
+                        .HasForeignKey("DepartmentId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("neotonic.Models.Machine", "Machine")
+                        .WithMany()
+                        .HasForeignKey("MachineId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("neotonic.Models.Worker", "Technician")
+                        .WithMany()
+                        .HasForeignKey("TechnicianId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.Navigation("Department");
+
+                    b.Navigation("Machine");
+
+                    b.Navigation("Technician");
+                });
+
+            modelBuilder.Entity("neotonic.Models.TechnicalWorkOrderSparePart", b =>
+                {
+                    b.HasOne("neotonic.Models.TechnicalWorkOrder", "TechnicalWorkOrder")
+                        .WithMany("SpareParts")
+                        .HasForeignKey("TechnicalWorkOrderId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("TechnicalWorkOrder");
+                });
+
             modelBuilder.Entity("neotonic.Models.TransferOrder", b =>
                 {
                     b.HasOne("neotonic.Models.Location", "FromLocation")
@@ -4414,6 +4687,11 @@ namespace neotonic.Migrations
                     b.Navigation("Shelves");
                 });
 
+            modelBuilder.Entity("neotonic.Models.MaintenanceSchedule", b =>
+                {
+                    b.Navigation("Details");
+                });
+
             modelBuilder.Entity("neotonic.Models.Memo", b =>
                 {
                     b.Navigation("Details");
@@ -4432,6 +4710,11 @@ namespace neotonic.Migrations
             modelBuilder.Entity("neotonic.Models.Protocol", b =>
                 {
                     b.Navigation("ProtocolSteps");
+                });
+
+            modelBuilder.Entity("neotonic.Models.TechnicalWorkOrder", b =>
+                {
+                    b.Navigation("SpareParts");
                 });
 
             modelBuilder.Entity("neotonic.Models.TransferOrder", b =>

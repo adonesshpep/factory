@@ -152,10 +152,9 @@ namespace neotonic.Controllers
             var prefix = uom.Number.ToString("D6");
 
             var existing = await _context.Samples
-                .Where(s => s.SampleType == SampleTypes.Delivery && s.Number.StartsWith(prefix))
+                .Where(s => s.Number.StartsWith(prefix))
                 .Select(s => s.Number)
                 .ToListAsync();
-
             var maxSeq = 0;
             foreach (var number in existing)
             {

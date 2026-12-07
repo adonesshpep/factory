@@ -556,6 +556,11 @@ namespace neotonic.Controllers
                 .Include(m => m.Details)
                     .ThenInclude(d => d.Uom)
                         .ThenInclude(u => u.Samples)
+                .Include(m => m.Details)
+                    .ThenInclude(d => d.Uom)
+                        .ThenInclude(u => u.Shelf)
+                            .ThenInclude(s => s!.Location)
+                                .ThenInclude(l => l.Inventory)
                 .FirstAsync(m => m.Id == id);
 
             var supplier = memo.PurchaseOrder?.ContractReview?.Supplier;
@@ -602,7 +607,7 @@ namespace neotonic.Controllers
                         Tear = d.Tear,
                         BWeight = d.Uom.Quantity + d.Tear,
                         ShelfId = d.Uom.ShelfId,
-                        ShelfLabel = null,
+                        ShelfLabel = ShelfLabel(d.Uom.Shelf),
                         Samples = d.Uom.Samples
                             .Where(s => s.IsActive && s.SampleType == SampleTypes.Delivery)
                             .OrderByDescending(s => s.SampleDate).ThenByDescending(s => s.Id)
