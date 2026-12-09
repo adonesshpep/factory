@@ -44,6 +44,17 @@ namespace neotonic.Controllers
                 return BadRequest(new { message = "Category does not exist or is inactive" });
             }
 
+            if (dto.ProtocolId.HasValue)
+            {
+                var protocol = await _context.Protocols
+                    .Include(p => p.StepType)
+                    .FirstOrDefaultAsync(p => p.Id == dto.ProtocolId.Value);
+                if (protocol is null || !protocol.IsActive)
+                    return BadRequest(new { message = "Protocol does not exist or is inactive" });
+                if (!ManufacturingStepType.Matches(protocol.StepType))
+                    return BadRequest(new { message = "Protocol is not a manufacturing protocol" });
+            }
+
 
             var product = new Product
             {
@@ -53,7 +64,8 @@ namespace neotonic.Controllers
                 AccountingCode = dto.AccountingCode.Trim(),
                 Notes = string.IsNullOrWhiteSpace(dto.Notes) ? null : dto.Notes.Trim(),
                 CategoryId = category.Id,
-                IsSerialized = dto.IsSerialized
+                IsSerialized = dto.IsSerialized,
+                ProtocolId = dto.ProtocolId
             };
 
             try
@@ -92,6 +104,7 @@ namespace neotonic.Controllers
                 CategoryNameAr = category.NameAr,
                 IsActive = product.IsActive,
                 IsSerialized = product.IsSerialized,
+                ProtocolId = product.ProtocolId
             });
         }
         [HttpPut("update/{id}")]
@@ -135,6 +148,18 @@ namespace neotonic.Controllers
                 product.CategoryId = category.Id;
             }
 
+            if (dto.ProtocolId.HasValue)
+            {
+                var protocol = await _context.Protocols
+                    .Include(p => p.StepType)
+                    .FirstOrDefaultAsync(p => p.Id == dto.ProtocolId.Value);
+                if (protocol is null || !protocol.IsActive)
+                    return BadRequest(new { message = "Protocol does not exist or is inactive" });
+                if (!ManufacturingStepType.Matches(protocol.StepType))
+                    return BadRequest(new { message = "Protocol is not a manufacturing protocol" });
+                product.ProtocolId = protocol.Id;
+            }
+
 
             if (dto.IsSerialized.HasValue)
             {
@@ -172,6 +197,7 @@ namespace neotonic.Controllers
 
             var query = _context.Products
                 .Include(m => m.Category)
+                .Include(m => m.Protocol)
                 .OrderBy(m => m.Id);
 
             var totalCount = await query.CountAsync();
@@ -191,7 +217,11 @@ namespace neotonic.Controllers
                     CategoryNameEn = m.Category.NameEn,
                     CategoryNameAr = m.Category.NameAr,
                     IsSerialized = m.IsSerialized,
-                    IsActive = m.IsActive
+                    IsActive = m.IsActive,
+                    ProtocolId = m.ProtocolId,
+                    ProtocolNumber = m.Protocol != null ? m.Protocol.ProtocolNumber : null,
+                    ProtocolNameEn = m.Protocol != null ? m.Protocol.NameEn : null,
+                    ProtocolNameAr = m.Protocol != null ? m.Protocol.NameAr : null
                 })
                 .ToListAsync();
 
@@ -257,6 +287,7 @@ namespace neotonic.Controllers
         private async Task<ProductResponseDto> ToResponseDto(Product product)
         {
             await _context.Entry(product).Reference(m => m.Category).LoadAsync();
+            await _context.Entry(product).Reference(m => m.Protocol).LoadAsync();
 
             return new ProductResponseDto
             {
@@ -270,7 +301,11 @@ namespace neotonic.Controllers
                 CategoryNameEn = product.Category.NameEn,
                 CategoryNameAr = product.Category.NameAr,
                 IsSerialized = product.IsSerialized,
-                IsActive = product.IsActive
+                IsActive = product.IsActive,
+                ProtocolId = product.ProtocolId,
+                ProtocolNumber = product.Protocol?.ProtocolNumber,
+                ProtocolNameEn = product.Protocol?.NameEn,
+                ProtocolNameAr = product.Protocol?.NameAr
             };
         }
     }

@@ -11,6 +11,10 @@
         public int CategoryId { get; set; }
         public string CategoryNameEn { get; set; } = string.Empty;
         public string CategoryNameAr { get; set; } = string.Empty;
+        public int? ProtocolId { get; set; }
+        public string? ProtocolNumber { get; set; }
+        public string? ProtocolNameEn { get; set; }
+        public string? ProtocolNameAr { get; set; }
         public bool IsActive { get; set; }
         public bool IsSerialized { get; set; }
     }

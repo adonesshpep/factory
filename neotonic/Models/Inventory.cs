@@ -46,6 +46,7 @@ namespace neotonic.Models
         public const int Filling = 3;
         public const int ProductsProduced = 4;
         public const int ProductsReadyToSell = 5;
+        public const int Byproducts = 6;
     }
 
     public static class InventoryCodes
@@ -55,5 +56,6 @@ namespace neotonic.Models
         public const string Filling = "FIL";
         public const string ProductsProduced = "PRD";
         public const string ProductsReadyToSell = "PTS";
+        public const string Byproducts = "BYPR";
     }
 }

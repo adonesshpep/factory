@@ -30,6 +30,12 @@ namespace neotonic.Models
         [Required, MaxLength(50)]
         [Column("accounting_code")]
         public string AccountingCode { get; set; } = string.Empty;
+
+        public int? ProtocolId { get; set; }
+
+        [ForeignKey(nameof(ProtocolId))]
+        public Protocol? Protocol { get; set; }
+
         [MaxLength(1000)]
         [Column("notes")]
         public string? Notes { get; set; }

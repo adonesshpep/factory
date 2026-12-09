@@ -10,8 +10,8 @@ namespace neotonic.DTOs.Creates
             [Required, MaxLength(50)] public string ProductNumber { get; set; } = string.Empty;
             [Required, MaxLength(50)] public string AccountingCode { get; set; } = string.Empty;
 
-
-            [MaxLength(1000)] public string? Notes { get; set; }
+        [Range(1, int.MaxValue)] public int? ProtocolId { get; set; }
+        [MaxLength(1000)] public string? Notes { get; set; }
 
             [Range(1, int.MaxValue)] public int CategoryId { get; set; }
             [Required] public bool IsSerialized { get; set; }

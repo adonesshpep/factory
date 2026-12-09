@@ -75,6 +75,9 @@ namespace neotonic.Models
         public const int ProductsReadyToSellQuarantine = 51;
         public const int ProductsReadyToSellAccepted = 52;
         public const int ProductsReadyToSellRejected = 53;
+        public const int ByproductsQuarantine = 61;
+        public const int ByproductsAccepted = 62;
+        public const int ByproductsRejected = 63;
 
         // Virtual locations.
         public const int Consumed = 901;
@@ -85,5 +88,13 @@ namespace neotonic.Models
         public const int VirtualPurification = 912;
         public const int VirtualSterilization = 913;
         public const int VirtualDrying = 914;
+        // Manufacturing transients.
+        public const int VirtualColdPress = 921;
+        public const int VirtualPress = 922;
+        public const int VirtualLayering = 923;
+        public const int VirtualFiltering = 924;
+        public const int VirtualFilling = 925;
+        public const int VirtualGrinding = 926;
+        public const int VirtualCompressing = 927;
     }
 }

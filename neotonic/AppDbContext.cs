@@ -604,9 +604,13 @@ public class AppDbContext : IdentityDbContext<AppUser>
                   .HasForeignKey(p => p.MaterialId).OnDelete(DeleteBehavior.Restrict));
 
         modelBuilder.Entity<Product>(entity =>
+        {
             entity.HasOne(m => m.Category).WithMany()
-                  .HasForeignKey(m => m.CategoryId).OnDelete(DeleteBehavior.Restrict));
-
+                  .HasForeignKey(m => m.CategoryId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne(p => p.Protocol).WithMany()
+           .HasForeignKey(p => p.ProtocolId).OnDelete(DeleteBehavior.Restrict);
+        }
+        );
         modelBuilder.HasSequence<int>("worker_number_seq").StartsAt(1).IncrementsBy(1);
         modelBuilder.Entity<Worker>(entity =>
             entity.Property(w => w.WorkerNumber)
@@ -795,7 +799,8 @@ public class AppDbContext : IdentityDbContext<AppUser>
             new Inventory { Id = InventoryIds.Preparing, Code = InventoryCodes.Preparing, NameEn = "Preparing", NameAr = "التحضير", SortOrder = 2, IsActive = true },
             new Inventory { Id = InventoryIds.Filling, Code = InventoryCodes.Filling, NameEn = "Filling", NameAr = "التعبئة", SortOrder = 3, IsActive = true },
             new Inventory { Id = InventoryIds.ProductsProduced, Code = InventoryCodes.ProductsProduced, NameEn = "Products produced", NameAr = "المنتجات المنتجة", SortOrder = 4, IsActive = true },
-            new Inventory { Id = InventoryIds.ProductsReadyToSell, Code = InventoryCodes.ProductsReadyToSell, NameEn = "Products ready to sell", NameAr = "المنتجات الجاهزة", SortOrder = 5, IsActive = true });
+            new Inventory { Id = InventoryIds.ProductsReadyToSell, Code = InventoryCodes.ProductsReadyToSell, NameEn = "Products ready to sell", NameAr = "المنتجات الجاهزة", SortOrder = 5, IsActive = true },
+            new Inventory { Id = InventoryIds.Byproducts, Code = InventoryCodes.Byproducts, NameEn = "Byproducts", NameAr = "المنتجات الثانوية", SortOrder = 6, IsActive = true });
 
         modelBuilder.Entity<Location>(entity =>
         {
@@ -1149,7 +1154,9 @@ public static class LocationSeeds
         Zone(LocationIds.ProductsReadyToSellQuarantine, InventoryIds.ProductsReadyToSell, InventoryZones.Quarantine, InventoryCodes.ProductsReadyToSell, "Ready to sell quarantine", "حجر الجاهز", 13),
         Zone(LocationIds.ProductsReadyToSellAccepted,   InventoryIds.ProductsReadyToSell, InventoryZones.Accepted,   InventoryCodes.ProductsReadyToSell, "Ready to sell accepted",   "مقبول الجاهز", 14),
         Zone(LocationIds.ProductsReadyToSellRejected,   InventoryIds.ProductsReadyToSell, InventoryZones.Rejected,   InventoryCodes.ProductsReadyToSell, "Ready to sell rejected",   "مرفوض الجاهز", 15),
-
+        Zone(LocationIds.ByproductsQuarantine, InventoryIds.Byproducts, InventoryZones.Quarantine, InventoryCodes.Byproducts, "Byproducts quarantine", "حجر المنتجات الثانوية", 16),
+        Zone(LocationIds.ByproductsAccepted,   InventoryIds.Byproducts, InventoryZones.Accepted,   InventoryCodes.Byproducts, "Byproducts accepted",   "مقبول المنتجات الثانوية", 17),
+        Zone(LocationIds.ByproductsRejected,   InventoryIds.Byproducts, InventoryZones.Rejected,   InventoryCodes.Byproducts, "Byproducts rejected",   "مرفوض المنتجات الثانوية", 18),
         Virtual(LocationIds.Consumed,        "VIRT-CONSUMED", "Consumed",         "مستهلك",            16),
         Virtual(LocationIds.Scrap,           "VIRT-SCRAP",    "Scrap",            "تالف",              17),
         Virtual(LocationIds.SupplierReturns, "VIRT-SUPPLIER", "Supplier returns", "مرتجع للمورد",      18),
@@ -1158,6 +1165,13 @@ public static class LocationSeeds
         Transient(LocationIds.VirtualPurification,  "V-PURIF", "Purification",  "التنقية",      12),
         Transient(LocationIds.VirtualSterilization, "V-STER",  "Sterilization", "التعقيم",      13),
         Transient(LocationIds.VirtualDrying,        "V-DRY",   "Drying",        "التجفيف",      14),
+        Transient(LocationIds.VirtualColdPress,   "V-COLD",  "Cold press",   "كبس بارد",   21),
+Transient(LocationIds.VirtualPress,       "V-PRESS", "Press",        "كبس",        22),
+Transient(LocationIds.VirtualLayering,    "V-LAYER", "Layering",     "تطبيق طبقات", 23),
+Transient(LocationIds.VirtualFiltering,   "V-FILT",  "Filtering",    "ترشيح",      24),
+Transient(LocationIds.VirtualFilling,     "V-FILL",  "Filling",      "تعبئة",      25),
+Transient(LocationIds.VirtualGrinding,    "V-GRIND", "Grinding",     "طحن",        26),
+Transient(LocationIds.VirtualCompressing, "V-COMP",  "Compressing",  "ضغط",        27),
     };
 
     private static Location Zone(int id, int inv, InventoryZones zone, string invCode,

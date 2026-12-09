@@ -1144,6 +1144,15 @@ namespace neotonic.Migrations
                             NameAr = "المنتجات الجاهزة",
                             NameEn = "Products ready to sell",
                             SortOrder = 5
+                        },
+                        new
+                        {
+                            Id = 6,
+                            Code = "BYPR",
+                            IsActive = true,
+                            NameAr = "المنتجات الثانوية",
+                            NameEn = "Byproducts",
+                            SortOrder = 6
                         });
                 });
 
@@ -1446,6 +1455,42 @@ namespace neotonic.Migrations
                         },
                         new
                         {
+                            Id = 61,
+                            Code = "BYPR-QUAR",
+                            InventoryId = 6,
+                            IsActive = true,
+                            Kind = 1,
+                            NameAr = "حجر المنتجات الثانوية",
+                            NameEn = "Byproducts quarantine",
+                            SortOrder = 16,
+                            Zone = 1
+                        },
+                        new
+                        {
+                            Id = 62,
+                            Code = "BYPR-ACC",
+                            InventoryId = 6,
+                            IsActive = true,
+                            Kind = 1,
+                            NameAr = "مقبول المنتجات الثانوية",
+                            NameEn = "Byproducts accepted",
+                            SortOrder = 17,
+                            Zone = 2
+                        },
+                        new
+                        {
+                            Id = 63,
+                            Code = "BYPR-REJ",
+                            InventoryId = 6,
+                            IsActive = true,
+                            Kind = 1,
+                            NameAr = "مرفوض المنتجات الثانوية",
+                            NameEn = "Byproducts rejected",
+                            SortOrder = 18,
+                            Zone = 3
+                        },
+                        new
+                        {
                             Id = 901,
                             Code = "VIRT-CONSUMED",
                             IsActive = true,
@@ -1523,6 +1568,76 @@ namespace neotonic.Migrations
                             NameAr = "التجفيف",
                             NameEn = "Drying",
                             SortOrder = 14
+                        },
+                        new
+                        {
+                            Id = 921,
+                            Code = "V-COLD",
+                            IsActive = true,
+                            Kind = 3,
+                            NameAr = "كبس بارد",
+                            NameEn = "Cold press",
+                            SortOrder = 21
+                        },
+                        new
+                        {
+                            Id = 922,
+                            Code = "V-PRESS",
+                            IsActive = true,
+                            Kind = 3,
+                            NameAr = "كبس",
+                            NameEn = "Press",
+                            SortOrder = 22
+                        },
+                        new
+                        {
+                            Id = 923,
+                            Code = "V-LAYER",
+                            IsActive = true,
+                            Kind = 3,
+                            NameAr = "تطبيق طبقات",
+                            NameEn = "Layering",
+                            SortOrder = 23
+                        },
+                        new
+                        {
+                            Id = 924,
+                            Code = "V-FILT",
+                            IsActive = true,
+                            Kind = 3,
+                            NameAr = "ترشيح",
+                            NameEn = "Filtering",
+                            SortOrder = 24
+                        },
+                        new
+                        {
+                            Id = 925,
+                            Code = "V-FILL",
+                            IsActive = true,
+                            Kind = 3,
+                            NameAr = "تعبئة",
+                            NameEn = "Filling",
+                            SortOrder = 25
+                        },
+                        new
+                        {
+                            Id = 926,
+                            Code = "V-GRIND",
+                            IsActive = true,
+                            Kind = 3,
+                            NameAr = "طحن",
+                            NameEn = "Grinding",
+                            SortOrder = 26
+                        },
+                        new
+                        {
+                            Id = 927,
+                            Code = "V-COMP",
+                            IsActive = true,
+                            Kind = 3,
+                            NameAr = "ضغط",
+                            NameEn = "Compressing",
+                            SortOrder = 27
                         });
                 });
 
@@ -2203,9 +2318,14 @@ namespace neotonic.Migrations
                         .HasColumnType("nvarchar(50)")
                         .HasColumnName("product_number");
 
+                    b.Property<int?>("ProtocolId")
+                        .HasColumnType("int");
+
                     b.HasKey("Id");
 
                     b.HasIndex("CategoryId");
+
+                    b.HasIndex("ProtocolId");
 
                     b.HasIndex(new[] { "AccountingCode" }, "ix_products_accounting_code")
                         .IsUnique();
@@ -4152,7 +4272,14 @@ namespace neotonic.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
+                    b.HasOne("neotonic.Models.Protocol", "Protocol")
+                        .WithMany()
+                        .HasForeignKey("ProtocolId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.Navigation("Category");
+
+                    b.Navigation("Protocol");
                 });
 
             modelBuilder.Entity("neotonic.Models.Protocol", b =>
