@@ -45,12 +45,16 @@ namespace neotonic.Models
         [ForeignKey(nameof(CategoryId))]
         public Category Category { get; set; } = null!;
 
+        [MaxLength(50)]
+        [Column("lot_code")]
+        public string? LotCode { get; set; }
 
         [Column("is_active")]
         public bool IsActive { get; set; } = true;
 
         [Column("is_serialized")]
         public bool IsSerialized { get; set; } = true;
+
     }
 
 }

@@ -11,6 +11,7 @@ namespace neotonic.DTOs.Creates
             [Required, MaxLength(50)] public string AccountingCode { get; set; } = string.Empty;
 
         [Range(1, int.MaxValue)] public int? ProtocolId { get; set; }
+        [MaxLength(50)] public string? LotCode { get; set; }
         [MaxLength(1000)] public string? Notes { get; set; }
 
             [Range(1, int.MaxValue)] public int CategoryId { get; set; }

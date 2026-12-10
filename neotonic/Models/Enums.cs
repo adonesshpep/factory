@@ -185,4 +185,12 @@ namespace neotonic.Models
         [Description("نشط|Active")] Active = 2,
         [Description("مؤرشف|Archived")] Archived = 3
     }
+    public enum ManufacturingOrderStatuses
+    {
+        [Description("جديد|New")] New = 1,
+        [Description("تم|Done")] Done = 2,
+        [Description("قيد التنفيذ|In Progress")] InProgress = 3,
+        [Description("منفذ|Executed")] Executed = 4,
+        [Description("ملغي|Cancelled")] Cancelled = 5
+    }
 }

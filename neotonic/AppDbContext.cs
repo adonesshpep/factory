@@ -542,6 +542,8 @@ public class AppDbContext : IdentityDbContext<AppUser>
     public DbSet<TechnicalWorkOrderSparePart> TechnicalWorkOrderSpareParts { get; set; }
     public DbSet<MaintenanceSchedule> MaintenanceSchedules { get; set; }
     public DbSet<MaintenanceScheduleDetail> MaintenanceScheduleDetails { get; set; }
+    public DbSet<ManufacturingOrder> ManufacturingOrders { get; set; }
+    public DbSet<ManufacturingOrderMaterialLine> ManufacturingOrderMaterialLines { get; set; }
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         base.OnModelCreating(modelBuilder);
@@ -612,6 +614,7 @@ public class AppDbContext : IdentityDbContext<AppUser>
         }
         );
         modelBuilder.HasSequence<int>("worker_number_seq").StartsAt(1).IncrementsBy(1);
+        modelBuilder.HasSequence<long>("manufacturing_order_number_seq").StartsAt(1).IncrementsBy(1);
         modelBuilder.Entity<Worker>(entity =>
             entity.Property(w => w.WorkerNumber)
                   .HasDefaultValueSql("NEXT VALUE FOR worker_number_seq")
@@ -1013,8 +1016,17 @@ public class AppDbContext : IdentityDbContext<AppUser>
             entity.HasIndex(r => r.PreparingOrderId).HasDatabaseName("ix_purification_reports_prep_order");
             entity.HasIndex(r => r.UomId).HasDatabaseName("ix_purification_reports_uom");
         });
+        modelBuilder.HasSequence<long>("release_order_number_seq").StartsAt(1).IncrementsBy(1);
+
         modelBuilder.Entity<ReleaseOrder>(entity =>
         {
+            entity.Property(r => r.Number)
+                  .HasDefaultValueSql("NEXT VALUE FOR release_order_number_seq")
+                  .Metadata.SetAfterSaveBehavior(PropertySaveBehavior.Ignore);
+
+            entity.HasOne(r => r.ManufacturingOrder).WithMany(o => o.ReleaseOrders)
+                  .HasForeignKey(r => r.ManufacturingOrderId).OnDelete(DeleteBehavior.Restrict);
+
             entity.HasOne(r => r.TransferOrder).WithOne()
                   .HasForeignKey<ReleaseOrder>(r => r.TransferOrderId)
                   .OnDelete(DeleteBehavior.Cascade);
@@ -1130,6 +1142,27 @@ public class AppDbContext : IdentityDbContext<AppUser>
             entity.HasOne(d => d.Machine).WithMany()
                   .HasForeignKey(d => d.MachineId)
                   .OnDelete(DeleteBehavior.Restrict);
+        });
+        modelBuilder.Entity<ManufacturingOrder>(entity =>
+        {
+            entity.Property(o => o.Number)
+                  .HasDefaultValueSql("NEXT VALUE FOR manufacturing_order_number_seq")
+                  .Metadata.SetAfterSaveBehavior(PropertySaveBehavior.Ignore);
+
+            entity.HasOne(o => o.Product).WithMany()
+                  .HasForeignKey(o => o.ProductId).OnDelete(DeleteBehavior.Restrict);
+
+            entity.HasOne(o => o.FillingMaterial).WithMany()
+                  .HasForeignKey(o => o.FillingMaterialId).OnDelete(DeleteBehavior.Restrict);
+
+            entity.HasMany(o => o.MaterialLines).WithOne(l => l.ManufacturingOrder)
+                  .HasForeignKey(l => l.ManufacturingOrderId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<ManufacturingOrderMaterialLine>(entity =>
+        {
+            entity.HasOne(l => l.Material).WithMany()
+                  .HasForeignKey(l => l.MaterialId).OnDelete(DeleteBehavior.Restrict);
         });
     }
 

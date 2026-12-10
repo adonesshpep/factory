@@ -7,6 +7,7 @@
         public string NameAr { get; set; } = string.Empty;
         public string ProductNumber { get; set; } = string.Empty;
         public string AccountingCode { get; set; } = string.Empty;
+        public string? LotCode { get; set; }
         public string? Notes { get; set; }
         public int CategoryId { get; set; }
         public string CategoryNameEn { get; set; } = string.Empty;

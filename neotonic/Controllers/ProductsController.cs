@@ -64,6 +64,7 @@ namespace neotonic.Controllers
                 AccountingCode = dto.AccountingCode.Trim(),
                 Notes = string.IsNullOrWhiteSpace(dto.Notes) ? null : dto.Notes.Trim(),
                 CategoryId = category.Id,
+                LotCode = string.IsNullOrWhiteSpace(dto.LotCode) ? null : dto.LotCode.Trim(),
                 IsSerialized = dto.IsSerialized,
                 ProtocolId = dto.ProtocolId
             };
@@ -103,6 +104,7 @@ namespace neotonic.Controllers
                 CategoryNameEn = category.NameEn,
                 CategoryNameAr = category.NameAr,
                 IsActive = product.IsActive,
+                LotCode = product.LotCode,
                 IsSerialized = product.IsSerialized,
                 ProtocolId = product.ProtocolId
             });
@@ -146,6 +148,13 @@ namespace neotonic.Controllers
                 if (category is null || !category.IsActive)
                     return BadRequest(new { message = "Category does not exist or is inactive" });
                 product.CategoryId = category.Id;
+            }
+            // LotCode: null/empty/whitespace clears it -> falls back to Product.NameEn (per spec)
+            if (dto.LotCode != null)
+            {
+                product.LotCode = string.IsNullOrWhiteSpace(dto.LotCode)
+                    ? null
+                    : dto.LotCode.Trim();
             }
 
             if (dto.ProtocolId.HasValue)
@@ -216,6 +225,7 @@ namespace neotonic.Controllers
                     CategoryId = m.CategoryId,
                     CategoryNameEn = m.Category.NameEn,
                     CategoryNameAr = m.Category.NameAr,
+                    LotCode = m.LotCode,
                     IsSerialized = m.IsSerialized,
                     IsActive = m.IsActive,
                     ProtocolId = m.ProtocolId,
@@ -301,6 +311,7 @@ namespace neotonic.Controllers
                 CategoryNameEn = product.Category.NameEn,
                 CategoryNameAr = product.Category.NameAr,
                 IsSerialized = product.IsSerialized,
+                LotCode = product.LotCode,
                 IsActive = product.IsActive,
                 ProtocolId = product.ProtocolId,
                 ProtocolNumber = product.Protocol?.ProtocolNumber,
