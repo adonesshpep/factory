@@ -44,7 +44,23 @@ namespace neotonic.Controllers
             if (!filling.MaterialType.NameEn.Contains("filling", StringComparison.OrdinalIgnoreCase)
                 && !filling.MaterialType.NameAr.Contains("تعبئة", StringComparison.Ordinal))
                 return BadRequest(new { message = "Selected material is not of material type 'filling'" });
+            // Resolve protocol
+            int? resolvedProtocolId = dto.ProtocolId ?? product.ProtocolId;
+            if (resolvedProtocolId is null)
+                return BadRequest(new { message = "No protocol provided and the product has no default protocol" });
 
+            var protocol = await _context.Protocols
+                .Include(p => p.StepType)
+                .FirstOrDefaultAsync(p => p.Id == resolvedProtocolId.Value && p.IsActive);
+            if (protocol is null)
+                return BadRequest(new { message = "Protocol does not exist or is inactive" });
+            if (!ManufacturingStepType.Matches(protocol.StepType))
+                return BadRequest(new { message = "Protocol is not a manufacturing protocol" });
+
+            var protocolLocations = await _context.GetProtocolLocationsAsync(protocol.Id);
+            if (protocolLocations.Count == 0)
+                return BadRequest(new { message = "Protocol has no steps with virtual locations" });
+            var firstVLocation = protocolLocations[0];
             var departmentName = dto.DepartmentName?.Trim();
             if (string.IsNullOrWhiteSpace(departmentName))
                 return BadRequest(new { message = "Department name is required" });
@@ -96,6 +112,7 @@ namespace neotonic.Controllers
                     FillingMaterialId = filling.Id,
                     FillingMaterialUnits = dto.FillingMaterialUnits,
                     Status = ManufacturingOrderStatuses.New,
+                    ProtocolId = protocol.Id,
                     Notes = string.IsNullOrWhiteSpace(dto.Notes) ? null : dto.Notes.Trim(),
                     MaterialLines = dto.MaterialLines.Select(l => new ManufacturingOrderMaterialLine
                     {
@@ -115,7 +132,7 @@ namespace neotonic.Controllers
                 {
                     var transfer = await _transfer.CreateAsync(
                         LocationIds.PreparingAccepted,
-                        LocationIds.ProductionFloor,
+                        firstVLocation.Id,               // was LocationIds.ProductionFloor
                         line.MaterialId,
                         line.Quantity,
                         allowOffFlowDestination: true);
@@ -130,7 +147,7 @@ namespace neotonic.Controllers
                 // Plus one release order for the filling material.
                 var fillingTransfer = await _transfer.CreateAsync(
                     LocationIds.FillingAccepted,
-                    LocationIds.ProductionFloor,
+                    LocationIds.VirtualFilling,      // was LocationIds.ProductionFloor
                     filling.Id,
                     dto.FillingMaterialUnits,
                     allowOffFlowDestination: true);
@@ -166,7 +183,575 @@ namespace neotonic.Controllers
                 throw;
             }
         }
+        [HttpPut("{id}/done")]
+        public async Task<IActionResult> MarkDone(int id)
+        {
+            var order = await _context.ManufacturingOrders
+                .Include(o => o.ReleaseOrders)
+                    .ThenInclude(r => r.TransferOrder)
+                .FirstOrDefaultAsync(o => o.Id == id);
+            if (order is null) return NotFound(new { message = "Manufacturing order not found" });
+            if (order.Status != ManufacturingOrderStatuses.New)
+                return Conflict(new { message = "Only New manufacturing orders can be marked as Done" });
 
+            if (order.ReleaseOrders.Count == 0)
+                return Conflict(new { message = "Manufacturing order has no release orders" });
+
+            await using var tx = await _context.Database.BeginTransactionAsync();
+            try
+            {
+                foreach (var ro in order.ReleaseOrders)
+                {
+                    if (ro.TransferOrderId is null)
+                        throw new InvalidOperationException($"Release order {ro.Number} has no transfer order");
+
+                    await _transfer.MarkDoneAsync(ro.TransferOrderId.Value);
+                }
+
+                order.Status = ManufacturingOrderStatuses.Done;
+                await _context.SaveChangesAsync();
+                await tx.CommitAsync();
+
+                await _audit.LogAsync(User, "MarkManufacturingOrderDone",
+                    $"Marked manufacturing order '{order.Number}' Done (Id: {order.Id}, {order.ReleaseOrders.Count} release order(s) reserved)",
+                    HttpContext.Connection.RemoteIpAddress?.ToString());
+
+                return Ok(await ToResponseDto(order.Id));
+            }
+            catch (InvalidOperationException ex)
+            {
+                await tx.RollbackAsync();
+                return BadRequest(new { message = ex.Message });
+            }
+            catch
+            {
+                await tx.RollbackAsync();
+                throw;
+            }
+        }
+        [HttpPut("{id}/start")]
+        public async Task<IActionResult> Start(int id)
+        {
+            var order = await _context.ManufacturingOrders
+                .Include(o => o.ReleaseOrders)
+                    .ThenInclude(r => r.TransferOrder)
+                .FirstOrDefaultAsync(o => o.Id == id);
+            if (order is null) return NotFound(new { message = "Manufacturing order not found" });
+            if (order.Status != ManufacturingOrderStatuses.Done)
+                return Conflict(new { message = "Only Done manufacturing orders can be started" });
+
+            if (order.ReleaseOrders.Count == 0)
+                return Conflict(new { message = "Manufacturing order has no release orders" });
+
+            var notFinished = order.ReleaseOrders
+                .Where(r => r.TransferOrder is null || r.TransferOrder.Status != TransferOrderStatuses.Executed)
+                .Select(r => r.Number)
+                .ToList();
+
+            if (notFinished.Count > 0)
+                return Conflict(new
+                {
+                    message = $"Cannot start: {notFinished.Count} release order(s) not yet finished",
+                    releaseOrdersNotFinished = notFinished
+                });
+
+            order.Status = ManufacturingOrderStatuses.InProgress;
+            await _context.SaveChangesAsync();
+
+            await _audit.LogAsync(User, "StartManufacturingOrder",
+                $"Started manufacturing order '{order.Number}' (Id: {order.Id})",
+                HttpContext.Connection.RemoteIpAddress?.ToString());
+
+            return Ok(await ToResponseDto(order.Id));
+        }
+        [HttpGet("{id}/filling-availability")]
+        public async Task<IActionResult> FillingAvailability(int id)
+        {
+            var order = await _context.ManufacturingOrders
+                .Include(o => o.FillingReport)
+                .FirstOrDefaultAsync(o => o.Id == id);
+            if (order is null) return NotFound(new { message = "Manufacturing order not found" });
+            if (order.Status != ManufacturingOrderStatuses.InProgress)
+                return Conflict(new { message = "Filling is only available while the order is InProgress" });
+
+            if (order.FillingReport is not null)
+            {
+                return Ok(new
+                {
+                    productWeight = order.FillingReport.RemainingProductWeight,
+                    impurityWeight = order.FillingReport.RemainingImpurityWeight,
+                    sedimentaryWeight = order.FillingReport.RemainingSedimentaryWeight
+                });
+            }
+
+            var totals = await GetStepBeforeFillingTotalsAsync(order);
+            if (totals is null)
+                return Conflict(new { message = "Could not determine the step before filling for this protocol" });
+
+            return Ok(new
+            {
+                productWeight = totals.Value.ProductWeight,
+                impurityWeight = totals.Value.ImpurityWeight,
+                sedimentaryWeight = totals.Value.SedimentaryWeight
+            });
+        }
+        [HttpPost("{id}/get-filling")]
+        public async Task<IActionResult> GetFilling(int id, GetFillingDto dto)
+        {
+            var order = await _context.ManufacturingOrders.FirstOrDefaultAsync(o => o.Id == id);
+            if (order is null) return NotFound(new { message = "Manufacturing order not found" });
+            if (order.Status != ManufacturingOrderStatuses.InProgress)
+                return Conflict(new { message = "Get-Filling is only available while the order is InProgress" });
+
+            var material = await _context.Materials
+                .Include(m => m.MaterialType)
+                .FirstOrDefaultAsync(m => m.Id == dto.FillingMaterialId && m.IsActive);
+            if (material is null)
+                return BadRequest(new { message = "Filling material does not exist or is inactive" });
+            if (!material.MaterialType.NameEn.Contains("filling", StringComparison.OrdinalIgnoreCase)
+                && !material.MaterialType.NameAr.Contains("تعبئة", StringComparison.Ordinal))
+                return BadRequest(new { message = "Selected material is not of material type 'filling'" });
+
+            var uomIds = dto.Lines.Select(l => l.UomId).ToList();
+            if (uomIds.Distinct().Count() != uomIds.Count)
+                return BadRequest(new { message = "The same UOM cannot appear twice" });
+
+            // Validate each UOM belongs to this material, is in Filling Accepted, and has enough quantity.
+            foreach (var line in dto.Lines)
+            {
+                var box = await _context.UOMs
+                    .FirstOrDefaultAsync(u => u.Id == line.UomId);
+                if (box is null)
+                    return BadRequest(new { message = $"Box {line.UomId} does not exist" });
+                if (box.Kind != UOMKinds.Material || box.MaterialId != material.Id)
+                    return BadRequest(new { message = $"Box {box.Barcode} is not of the requested material" });
+                if (box.LocationId != LocationIds.FillingAccepted)
+                    return BadRequest(new { message = $"Box {box.Barcode} is not in Filling Accepted" });
+                if (line.Quantity > box.Quantity)
+                    return BadRequest(new { message = $"Box {box.Barcode} has only {box.Quantity} available" });
+            }
+
+            await using var tx = await _context.Database.BeginTransactionAsync();
+            try
+            {
+                var transfer = await _transfer.CreateAsync(
+                    LocationIds.FillingAccepted,
+                    LocationIds.VirtualFilling,
+                    material.Id,
+                    dto.Lines.Sum(l => l.Quantity),
+                    allowOffFlowDestination: true);
+
+                await _transfer.SetLinesAsync(transfer.Id,
+                    dto.Lines.Select(l => (l.UomId, l.Quantity)));
+
+                await _transfer.MarkDoneAsync(transfer.Id);
+
+                var release = new ReleaseOrder
+                {
+                    ManufacturingOrderId = order.Id,
+                    TransferOrderId = transfer.Id,
+                    Notes = "Filling material requested during filling step"
+                };
+                _context.ReleaseOrders.Add(release);
+                await _context.SaveChangesAsync();
+
+                await _transfer.FinishAsync(transfer.Id,
+                    dto.Lines.Select(l => l.UomId));
+
+                await _context.SaveChangesAsync();
+                await tx.CommitAsync();
+
+                await _audit.LogAsync(User, "GetFilling",
+                    $"Requested filling material {material.MaterialNumber} for MO {order.Number} (ReleaseOrder: {release.Number}, {dto.Lines.Count} line(s))",
+                    HttpContext.Connection.RemoteIpAddress?.ToString());
+
+                return Ok(new { releaseOrderId = release.Id, transferOrderId = transfer.Id });
+            }
+            catch (InvalidOperationException ex)
+            {
+                await tx.RollbackAsync();
+                return BadRequest(new { message = ex.Message });
+            }
+            catch
+            {
+                await tx.RollbackAsync();
+                throw;
+            }
+        }
+        [HttpPost("{id}/fill")]
+        public async Task<IActionResult> Fill(int id, FillDto dto)
+        {
+            var order = await _context.ManufacturingOrders
+                .Include(o => o.Product)
+                .Include(o => o.FillingReport)
+                .FirstOrDefaultAsync(o => o.Id == id);
+            if (order is null) return NotFound(new { message = "Manufacturing order not found" });
+            if (order.Status != ManufacturingOrderStatuses.InProgress)
+                return Conflict(new { message = "Fill is only available while the order is InProgress" });
+
+            var box = await _context.UOMs.FirstOrDefaultAsync(u => u.Id == dto.FillingMaterialUomId);
+            if (box is null) return BadRequest(new { message = "Filling material UOM not found" });
+            if (box.Kind != UOMKinds.Material) return BadRequest(new { message = "UOM is not a material box" });
+            if (box.LocationId != LocationIds.VirtualFilling)
+                return BadRequest(new { message = "UOM is not in Virtual Filling" });
+            if (box.Quantity < 1)
+                return Conflict(new { message = "This UOM has no units left" });
+
+            await using var tx = await _context.Database.BeginTransactionAsync();
+            try
+            {
+                if (order.FillingReport is null)
+                {
+                    var totals = await GetStepBeforeFillingTotalsAsync(order);
+                    if (totals is null)
+                        throw new InvalidOperationException("Could not determine the step before filling");
+
+                    var report = new FillingReport
+                    {
+                        ManufacturingOrderId = order.Id,
+                        RemainingProductWeight = totals.Value.ProductWeight,
+                        RemainingImpurityWeight = totals.Value.ImpurityWeight,
+                        RemainingSedimentaryWeight = totals.Value.SedimentaryWeight,
+                        WorkerId = dto.WorkerId,
+                        UserId = CurrentUserId(),
+                        CreatedAt = DateTime.UtcNow
+                    };
+                    _context.FillingReports.Add(report);
+                    await _context.SaveChangesAsync();
+                    order.FillingReport = report;
+                }
+
+                var report2 = order.FillingReport;
+
+                if (dto.ProductWeight > report2.RemainingProductWeight)
+                    throw new InvalidOperationException(
+                        $"Only {report2.RemainingProductWeight} product weight remains");
+
+                var line = await _context.FillingReportLines
+                    .FirstOrDefaultAsync(l => l.FillingReportId == report2.Id
+                                              && l.FillingMaterialUomId == box.Id);
+                if (line is null)
+                {
+                    line = new FillingReportLine
+                    {
+                        FillingReportId = report2.Id,
+                        FillingMaterialUomId = box.Id
+                    };
+                    _context.FillingReportLines.Add(line);
+                }
+
+                line.ProductWeight += dto.ProductWeight;
+                report2.RemainingProductWeight -= dto.ProductWeight;
+                box.Quantity -= 1;
+
+                await _context.SaveChangesAsync();
+                await tx.CommitAsync();
+
+                await _audit.LogAsync(User, "Fill",
+                    $"Filled 1 unit of box {box.Barcode} for MO {order.Number} (Product: {dto.ProductWeight})",
+                    HttpContext.Connection.RemoteIpAddress?.ToString());
+
+                return Ok(new
+                {
+                    remaining = new { productWeight = report2.RemainingProductWeight }
+                });
+            }
+            catch (InvalidOperationException ex)
+            {
+                await tx.RollbackAsync();
+                return BadRequest(new { message = ex.Message });
+            }
+            catch
+            {
+                await tx.RollbackAsync();
+                throw;
+            }
+        }
+        [HttpPut("{id}/finish-filling")]
+        public async Task<IActionResult> FinishFilling(int id)
+        {
+            var order = await _context.ManufacturingOrders
+                .Include(o => o.Product)
+                .Include(o => o.ReleaseOrders).ThenInclude(r => r.TransferOrder)
+                .Include(o => o.FillingReport).ThenInclude(r => r!.Lines)
+                .FirstOrDefaultAsync(o => o.Id == id);
+            if (order is null) return NotFound(new { message = "Manufacturing order not found" });
+            if (order.Status != ManufacturingOrderStatuses.InProgress)
+                return Conflict(new { message = "Finish-Filling requires the order to be InProgress" });
+            if (order.FillingReport is null || order.FillingReport.Lines.Count == 0)
+                return Conflict(new { message = "No fill actions have been recorded" });
+
+            var report = order.FillingReport;
+
+            if (report.RemainingProductWeight > 0)
+                return Conflict(new { message = "Filling is not complete; product weight remaining must be zero" });
+
+            // Defense-in-depth: if the product has non-zero impurity/sedimentary but no material configured, reject.
+            var byproductError = ByproductMaterials.Validate(
+                order.Product,
+                report.RemainingImpurityWeight,
+                report.RemainingSedimentaryWeight);
+            if (byproductError is not null)
+                return BadRequest(new { message = byproductError });
+
+            await using var tx = await _context.Database.BeginTransactionAsync();
+            try
+            {
+                // Per-line: create product UOM + consume the filling-material UOM.
+                foreach (var line in report.Lines)
+                {
+                    // Create product UOM.
+                    var productBox = new UOM
+                    {
+                        Barcode = await AllocateBarcodeAsync(),
+                        Number = await AllocateUomNumberAsync(),
+                        Kind = UOMKinds.Product,
+                        ProductId = order.ProductId,
+                        Quantity = line.ProductWeight,
+                        LocationId = LocationIds.ProductsProducedQuarantine
+                    };
+                    _context.UOMs.Add(productBox);
+                    await _context.SaveChangesAsync();
+
+                    _context.StockMoves.Add(new StockMove
+                    {
+                        UomId = productBox.Id,
+                        FromLocationId = LocationIds.ProductionFloor,
+                        ToLocationId = LocationIds.ProductsProducedQuarantine,
+                        Quantity = productBox.Quantity,
+                        MoveType = StockMoveTypes.Manual,
+                        SourceType = StockMoveSources.ManufacturingStep,
+                        SourceId = order.Id,
+                        Reason = "Filling finished: product created",
+                        MoveDate = DateTime.UtcNow,
+                        UserId = CurrentUserId()
+                    });
+
+                    line.ProductUomId = productBox.Id;
+
+                    // Consume the filling-material UOM (Quantity was already decremented per Fill).
+                    var fillBox = await _context.UOMs.FirstAsync(u => u.Id == line.FillingMaterialUomId);
+                    if (fillBox.Quantity > 0)
+                    {
+                        // Remaining units go back to Filling Accepted as a split child.
+                        var child = new UOM
+                        {
+                            Barcode = await AllocateBarcodeAsync(),
+                            Number = await AllocateUomNumberAsync(),
+                            Kind = UOMKinds.Material,
+                            MaterialId = fillBox.MaterialId,
+                            Quantity = fillBox.Quantity,
+                            LocationId = LocationIds.FillingAccepted,
+                            ParentUomId = fillBox.Id
+                        };
+                        _context.UOMs.Add(child);
+                        await _context.SaveChangesAsync();
+
+                        _context.StockMoves.Add(new StockMove
+                        {
+                            UomId = child.Id,
+                            FromLocationId = LocationIds.VirtualFilling,
+                            ToLocationId = LocationIds.FillingAccepted,
+                            Quantity = child.Quantity,
+                            MoveType = StockMoveTypes.Split,
+                            SourceType = StockMoveSources.ManufacturingStep,
+                            SourceId = order.Id,
+                            Reason = "Filling finished: unused units returned",
+                            MoveDate = DateTime.UtcNow,
+                            UserId = CurrentUserId()
+                        });
+
+                        fillBox.Quantity = 0;
+                    }
+
+                    // Move the filling-material UOM to Consumed, quantity preserved.
+                    var fromLoc = fillBox.LocationId;
+                    fillBox.LocationId = LocationIds.Consumed;
+                    fillBox.ShelfId = null;
+
+                    _context.StockMoves.Add(new StockMove
+                    {
+                        UomId = fillBox.Id,
+                        FromLocationId = fromLoc,
+                        ToLocationId = LocationIds.Consumed,
+                        Quantity = 0.001m,   // must be > 0 per check constraint
+                        MoveType = StockMoveTypes.Manual,
+                        SourceType = StockMoveSources.ManufacturingStep,
+                        SourceId = order.Id,
+                        Reason = "Filling finished: filling material consumed",
+                        MoveDate = DateTime.UtcNow,
+                        UserId = CurrentUserId()
+                    });
+                }
+
+                // One aggregate impurity UOM for the whole order.
+                if (report.RemainingImpurityWeight > 0 && order.Product.ImpurityMaterialId.HasValue)
+                {
+                    var impurityBox = new UOM
+                    {
+                        Barcode = await AllocateBarcodeAsync(),
+                        Number = await AllocateUomNumberAsync(),
+                        Kind = UOMKinds.Material,
+                        MaterialId = order.Product.ImpurityMaterialId.Value,
+                        Quantity = report.RemainingImpurityWeight,
+                        LocationId = LocationIds.ByproductsQuarantine
+                    };
+                    _context.UOMs.Add(impurityBox);
+                    await _context.SaveChangesAsync();
+
+                    _context.StockMoves.Add(new StockMove
+                    {
+                        UomId = impurityBox.Id,
+                        FromLocationId = LocationIds.ProductionFloor,
+                        ToLocationId = LocationIds.ByproductsQuarantine,
+                        Quantity = impurityBox.Quantity,
+                        MoveType = StockMoveTypes.Manual,
+                        SourceType = StockMoveSources.ManufacturingStep,
+                        SourceId = order.Id,
+                        Reason = "Filling finished: impurity created",
+                        MoveDate = DateTime.UtcNow,
+                        UserId = CurrentUserId()
+                    });
+                }
+
+                // One aggregate sedimentary UOM for the whole order.
+                if (report.RemainingSedimentaryWeight > 0 && order.Product.SedimentaryMaterialId.HasValue)
+                {
+                    var sedBox = new UOM
+                    {
+                        Barcode = await AllocateBarcodeAsync(),
+                        Number = await AllocateUomNumberAsync(),
+                        Kind = UOMKinds.Material,
+                        MaterialId = order.Product.SedimentaryMaterialId.Value,
+                        Quantity = report.RemainingSedimentaryWeight,
+                        LocationId = LocationIds.ByproductsQuarantine
+                    };
+                    _context.UOMs.Add(sedBox);
+                    await _context.SaveChangesAsync();
+
+                    _context.StockMoves.Add(new StockMove
+                    {
+                        UomId = sedBox.Id,
+                        FromLocationId = LocationIds.ProductionFloor,
+                        ToLocationId = LocationIds.ByproductsQuarantine,
+                        Quantity = sedBox.Quantity,
+                        MoveType = StockMoveTypes.Manual,
+                        SourceType = StockMoveSources.ManufacturingStep,
+                        SourceId = order.Id,
+                        Reason = "Filling finished: sedimentary created",
+                        MoveDate = DateTime.UtcNow,
+                        UserId = CurrentUserId()
+                    });
+                }
+
+                // Move the original manufacturing source UOMs to Consumed (quantity preserved).
+                foreach (var ro in order.ReleaseOrders)
+                {
+                    if (ro.TransferOrderId is null || ro.TransferOrder is null) continue;
+                    if (ro.TransferOrder.ToLocationId == LocationIds.ProductionFloor) continue;   // filling RO
+
+                    var lineUomIds = await _context.TransferOrderLines
+                        .Where(l => l.TransferOrderId == ro.TransferOrderId.Value)
+                        .Select(l => l.UomId)
+                        .ToListAsync();
+
+                    foreach (var uomId in lineUomIds)
+                    {
+                        var box = await _context.UOMs.FirstAsync(u => u.Id == uomId);
+                        var fromLoc = box.LocationId;
+                        box.LocationId = LocationIds.Consumed;
+                        box.ShelfId = null;
+
+                        _context.StockMoves.Add(new StockMove
+                        {
+                            UomId = box.Id,
+                            FromLocationId = fromLoc,
+                            ToLocationId = LocationIds.Consumed,
+                            Quantity = 0.001m,
+                            MoveType = StockMoveTypes.Manual,
+                            SourceType = StockMoveSources.ManufacturingStep,
+                            SourceId = order.Id,
+                            Reason = "Manufacturing finished: source box consumed",
+                            MoveDate = DateTime.UtcNow,
+                            UserId = CurrentUserId()
+                        });
+                    }
+                }
+
+                order.Status = ManufacturingOrderStatuses.Executed;
+                await _context.SaveChangesAsync();
+                await tx.CommitAsync();
+
+                await _audit.LogAsync(User, "FinishFilling",
+                    $"Finished filling for manufacturing order '{order.Number}' (Id: {order.Id}, {report.Lines.Count} line(s))",
+                    HttpContext.Connection.RemoteIpAddress?.ToString());
+
+                return Ok(await ToResponseDto(order.Id));
+            }
+            catch (InvalidOperationException ex)
+            {
+                await tx.RollbackAsync();
+                return BadRequest(new { message = ex.Message });
+            }
+            catch
+            {
+                await tx.RollbackAsync();
+                throw;
+            }
+        }
+        [HttpGet("{id}/byproducts")]
+        public async Task<IActionResult> Byproducts(int id)
+        {
+            var order = await _context.ManufacturingOrders.FindAsync(id);
+            if (order is null) return NotFound(new { message = "Manufacturing order not found" });
+
+            // Byproduct UOMs are those whose creation move targeted ByproductsQuarantine (61)
+            // with SourceType = ManufacturingStep and SourceId = this MO.
+            var uomIds = await _context.StockMoves
+                .Where(m => m.SourceType == StockMoveSources.ManufacturingStep
+                         && m.SourceId == id
+                         && m.ToLocationId == LocationIds.ByproductsQuarantine)
+                .Select(m => m.UomId)
+                .Distinct()
+                .ToListAsync();
+
+            if (uomIds.Count == 0) return Ok(Array.Empty<UomListItemDto>());
+
+            var boxes = await _context.UOMs
+                .Include(u => u.Location).ThenInclude(l => l.Inventory)
+                .Include(u => u.Shelf).ThenInclude(s => s!.Location).ThenInclude(l => l.Inventory)
+                .Include(u => u.Material)
+                .Include(u => u.Product)
+                .Where(u => uomIds.Contains(u.Id))
+                .ToListAsync();
+
+            return Ok(boxes.Select(b => new UomListItemDto
+            {
+                Id = b.Id,
+                Barcode = b.Barcode,
+                Kind = b.Kind,
+                MaterialId = b.MaterialId,
+                MaterialNumber = b.Material?.MaterialNumber,
+                MaterialNameEn = b.Material?.NameEn,
+                MaterialNameAr = b.Material?.NameAr,
+                ProductId = b.ProductId,
+                ProductNumber = b.Product?.ProductNumber,
+                ProductNameEn = b.Product?.NameEn,
+                ProductNameAr = b.Product?.NameAr,
+                Quantity = b.Quantity,
+                LocationId = b.LocationId,
+                LocationCode = b.Location.Code,
+                InventoryId = b.Location.InventoryId,
+                InventoryCode = b.Location.Inventory?.Code,
+                Zone = b.Location.Zone,
+                ShelfId = b.ShelfId,
+                ShelfLabel = b.Shelf is null ? null : ShelfLabel(b.Shelf)
+            }).ToList());
+        }
+
+        private static string? ShelfLabel(Shelf s) =>
+            $"{s.Location.Inventory!.Code}-{(s.Location.Zone switch { InventoryZones.Quarantine => "A", InventoryZones.Accepted => "B", _ => "C" })}{s.Number}";
+       
         [HttpPut("update/{id}")]
         public async Task<IActionResult> Update(int id, UpdateManufacturingOrderDto dto)
         {
@@ -267,7 +852,8 @@ namespace neotonic.Controllers
                 .Include(o => o.ReleaseOrders).ThenInclude(r => r.TransferOrder!).ThenInclude(t => t.FromLocation)
                 .Include(o => o.ReleaseOrders).ThenInclude(r => r.TransferOrder!).ThenInclude(t => t.ToLocation)
                 .Include(o => o.ReleaseOrders).ThenInclude(r => r.TransferOrder!).ThenInclude(t => t.Material)
-                .Include(o => o.ReleaseOrders).ThenInclude(r => r.TransferOrder!).ThenInclude(t => t.Lines).ThenInclude(l => l.Uom)
+                .Include(o => o.ReleaseOrders).ThenInclude(r => r.TransferOrder!).ThenInclude(t => t.Lines)
+                    .ThenInclude(l => l.Uom).ThenInclude(u => u.Location).ThenInclude(loc => loc.Inventory)
                 .AsQueryable();
 
             if (status.HasValue) query = query.Where(o => o.Status == status.Value);
@@ -407,6 +993,304 @@ namespace neotonic.Controllers
                 AvailableQuantity = available
             });
         }
+        // ---------------------------------------------------------------
+        // step completions
+        // ---------------------------------------------------------------
+
+        [HttpPost("{id}/complete-cold-press")]
+        public async Task<IActionResult> CompleteColdPress(int id, ColdPressStepDto dto) =>
+     await CompleteStepCoreAsync(
+         id, LocationIds.VirtualColdPress, "ColdPress",
+         dto.WorkerId, dto.Temperature, dto.HumidityPercentage,
+         dto.ImpurityWeight, dto.SedimentaryWeight, dto.ProductWeight,
+         dto.ManufacturingSampleId, dto.SedimentarySampleId, null, dto.Notes,
+         async (order, userId) =>
+         {
+             _context.ColdPressReports.Add(new ColdPressReport
+             {
+                 ManufacturingOrderId = order.Id,
+                 Temperature = dto.Temperature,
+                 HumidityPercentage = dto.HumidityPercentage,
+                 ImpurityWeight = dto.ImpurityWeight,
+                 SedimentaryWeight = dto.SedimentaryWeight,
+                 ProductWeight = dto.ProductWeight,
+                 ManufacturingSampleId = dto.ManufacturingSampleId,
+                 SedimentarySampleId = dto.SedimentarySampleId,
+                 WorkerId = dto.WorkerId,
+                 Notes = dto.Notes,
+                 UserId = userId,
+                 CreatedAt = DateTime.UtcNow
+             });
+             await Task.CompletedTask;
+         });
+        [HttpPost("{id}/complete-press")]
+        public async Task<IActionResult> CompletePress(int id, PressStepDto dto) =>
+     await CompleteStepCoreAsync(
+         id, LocationIds.VirtualPress, "Press",
+         dto.WorkerId, dto.Temperature, dto.HumidityPercentage,
+         dto.ImpurityWeight, dto.SedimentaryWeight, dto.ProductWeight,
+         dto.ManufacturingSampleId, dto.SedimentarySampleId, null, dto.Notes,
+         async (order, userId) =>
+         {
+             _context.PressReports.Add(new PressReport
+             {
+                 ManufacturingOrderId = order.Id,
+                 Temperature = dto.Temperature,
+                 HumidityPercentage = dto.HumidityPercentage,
+                 ImpurityWeight = dto.ImpurityWeight,
+                 SedimentaryWeight = dto.SedimentaryWeight,
+                 ProductWeight = dto.ProductWeight,
+                 ManufacturingSampleId = dto.ManufacturingSampleId,
+                 SedimentarySampleId = dto.SedimentarySampleId,
+                 WorkerId = dto.WorkerId,
+                 Notes = dto.Notes,
+                 UserId = userId,
+                 CreatedAt = DateTime.UtcNow
+             });
+             await Task.CompletedTask;
+         });
+        [HttpPost("{id}/complete-layering")]
+        public async Task<IActionResult> CompleteLayering(int id, LayeringStepDto dto) =>
+     await CompleteStepCoreAsync(
+         id, LocationIds.VirtualLayering, "Layering",
+         dto.WorkerId, dto.Temperature, dto.HumidityPercentage,
+         dto.ImpurityWeight, dto.SedimentaryWeight, dto.ProductWeight,
+         null, null, null, dto.Notes,
+         async (order, userId) =>
+         {
+             _context.LayeringReports.Add(new LayeringReport
+             {
+                 ManufacturingOrderId = order.Id,
+                 Temperature = dto.Temperature,
+                 HumidityPercentage = dto.HumidityPercentage,
+                 ImpurityWeight = dto.ImpurityWeight,
+                 SedimentaryWeight = dto.SedimentaryWeight,
+                 ProductWeight = dto.ProductWeight,
+                 WorkerId = dto.WorkerId,
+                 Notes = dto.Notes,
+                 UserId = userId,
+                 CreatedAt = DateTime.UtcNow
+             });
+             await Task.CompletedTask;
+         });
+
+        [HttpPost("{id}/complete-filtering")]
+        public async Task<IActionResult> CompleteFiltering(int id, FilteringStepDto dto) =>
+      await CompleteStepCoreAsync(
+          id, LocationIds.VirtualFiltering, "Filtering",
+          dto.WorkerId, dto.Temperature, dto.HumidityPercentage,
+          dto.ImpurityWeight, dto.SedimentaryWeight, dto.ProductWeight,
+          dto.ManufacturingSampleId, null, null, dto.Notes,
+          async (order, userId) =>
+          {
+              _context.FilteringReports.Add(new FilteringReport
+              {
+                  ManufacturingOrderId = order.Id,
+                  Temperature = dto.Temperature,
+                  HumidityPercentage = dto.HumidityPercentage,
+                  ImpurityWeight = dto.ImpurityWeight,
+                  SedimentaryWeight = dto.SedimentaryWeight,
+                  ProductWeight = dto.ProductWeight,
+                  ManufacturingSampleId = dto.ManufacturingSampleId,
+                  WorkerId = dto.WorkerId,
+                  Notes = dto.Notes,
+                  UserId = userId,
+                  CreatedAt = DateTime.UtcNow
+              });
+              await Task.CompletedTask;
+          });
+
+        [HttpPost("{id}/complete-grinding")]
+        public async Task<IActionResult> CompleteGrinding(int id, GrindingStepDto dto) =>
+     await CompleteStepCoreAsync(
+         id, LocationIds.VirtualGrinding, "Grinding",
+         dto.WorkerId, dto.Temperature, dto.HumidityPercentage,
+         dto.ImpurityWeight, dto.SedimentaryWeight, dto.ProductWeight,
+         dto.ManufacturingSampleId, null, null, dto.Notes,
+         async (order, userId) =>
+         {
+             _context.GrindingReports.Add(new GrindingReport
+             {
+                 ManufacturingOrderId = order.Id,
+                 Temperature = dto.Temperature,
+                 HumidityPercentage = dto.HumidityPercentage,
+                 ImpurityWeight = dto.ImpurityWeight,
+                 SedimentaryWeight = dto.SedimentaryWeight,
+                 ProductWeight = dto.ProductWeight,
+                 ManufacturingSampleId = dto.ManufacturingSampleId,
+                 WorkerId = dto.WorkerId,
+                 Notes = dto.Notes,
+                 UserId = userId,
+                 CreatedAt = DateTime.UtcNow
+             });
+             await Task.CompletedTask;
+         });
+
+        [HttpPost("{id}/complete-compressing")]
+        public async Task<IActionResult> CompleteCompressing(int id, CompressingStepDto dto) =>
+     await CompleteStepCoreAsync(
+         id, LocationIds.VirtualCompressing, "Compressing",
+         dto.WorkerId, dto.Temperature, dto.HumidityPercentage,
+         dto.ImpurityWeight, dto.SedimentaryWeight, dto.ProductWeight,
+         dto.ManufacturingSampleId, null, dto.CompressionDuration, dto.Notes,
+         async (order, userId) =>
+         {
+             _context.CompressingReports.Add(new CompressingReport
+             {
+                 ManufacturingOrderId = order.Id,
+                 Temperature = dto.Temperature,
+                 HumidityPercentage = dto.HumidityPercentage,
+                 ImpurityWeight = dto.ImpurityWeight,
+                 SedimentaryWeight = dto.SedimentaryWeight,
+                 ProductWeight = dto.ProductWeight,
+                 ManufacturingSampleId = dto.ManufacturingSampleId,
+                 CompressionDuration = dto.CompressionDuration,
+                 WorkerId = dto.WorkerId,
+                 Notes = dto.Notes,
+                 UserId = userId,
+                 CreatedAt = DateTime.UtcNow
+             });
+             await Task.CompletedTask;
+         });
+
+        // ---------------------------------------------------------------
+        // step completion core
+        // ---------------------------------------------------------------
+
+        private async Task<IActionResult> CompleteStepCoreAsync(
+      int moId,
+      int expectedVLocationId,
+      string stepName,
+      int workerId,
+      decimal temperature,
+      decimal humidityPercentage,
+      decimal impurityWeight,
+      decimal sedimentaryWeight,
+      decimal productWeight,
+      int? manufacturingSampleId,
+      int? sedimentarySampleId,
+      int? compressionDuration,
+      string? notes,
+      Func<ManufacturingOrder, string, Task> writeReportAsync)
+        {
+            var order = await _context.ManufacturingOrders
+                .Include(o => o.Product)
+                .FirstOrDefaultAsync(o => o.Id == moId);
+            if (order is null) return NotFound(new { message = "Manufacturing order not found" });
+            if (order.Status != ManufacturingOrderStatuses.InProgress)
+                return Conflict(new { message = "Manufacturing order is not InProgress" });
+            if (order.ProtocolId is null)
+                return BadRequest(new { message = "Manufacturing order has no protocol" });
+
+            if (!await _context.Workers.AnyAsync(w => w.Id == workerId && w.IsActive))
+                return BadRequest(new { message = "Worker does not exist or is inactive" });
+
+            var byproductError = ByproductMaterials.Validate(order.Product, impurityWeight, sedimentaryWeight);
+            if (byproductError is not null)
+                return BadRequest(new { message = byproductError });
+
+            if (manufacturingSampleId.HasValue)
+            {
+                var s = await _context.Samples.FirstOrDefaultAsync(x => x.Id == manufacturingSampleId.Value);
+                if (s is null) return BadRequest(new { message = "Manufacturing sample not found" });
+                if (s.SampleType != SampleTypes.Manufacturing)
+                    return BadRequest(new { message = "Sample is not a manufacturing sample" });
+                if (s.ManufacturingOrderId != moId)
+                    return BadRequest(new { message = "Manufacturing sample does not belong to this manufacturing order" });
+            }
+
+            if (sedimentarySampleId.HasValue)
+            {
+                var s = await _context.Samples.FirstOrDefaultAsync(x => x.Id == sedimentarySampleId.Value);
+                if (s is null) return BadRequest(new { message = "Sedimentary sample not found" });
+                if (s.SampleType != SampleTypes.Sedimentary)
+                    return BadRequest(new { message = "Sample is not a sedimentary sample" });
+                if (s.ManufacturingOrderId != moId)
+                    return BadRequest(new { message = "Sedimentary sample does not belong to this manufacturing order" });
+            }
+
+            // Load every source box of this MO (release order lines).
+            var sourceUomIds = await _context.ReleaseOrders
+                .Where(ro => ro.ManufacturingOrderId == moId && ro.TransferOrderId != null)
+                .Join(_context.TransferOrderLines,
+                      ro => ro.TransferOrderId,
+                      l => l.TransferOrderId,
+                      (ro, l) => l.UomId)
+                .Distinct()
+                .ToListAsync();
+
+            if (sourceUomIds.Count == 0)
+                return BadRequest(new { message = "No source boxes for this manufacturing order" });
+
+            var boxes = await _context.UOMs
+                .Where(u => sourceUomIds.Contains(u.Id))
+                .ToListAsync();
+
+            var notAtStep = boxes.Where(b => b.LocationId != expectedVLocationId).ToList();
+            if (notAtStep.Count > 0)
+                return Conflict(new
+                {
+                    message = $"Not all boxes are at the {stepName} step",
+                    boxIdsNotAtStep = notAtStep.Select(b => b.Id).ToList()
+                });
+
+            await using var tx = await _context.Database.BeginTransactionAsync();
+            try
+            {
+                var nextLocationId = await _context.GetNextManufacturingDestinationAsync(
+                    order.ProtocolId.Value, expectedVLocationId);
+
+                var userId = CurrentUserId();
+                var now = DateTime.UtcNow;
+
+                foreach (var box in boxes)
+                {
+                    var fromLocationId = box.LocationId;
+                    var fromShelfId = box.ShelfId;
+                    box.LocationId = nextLocationId;
+                    box.ShelfId = null;
+
+                    _context.StockMoves.Add(new StockMove
+                    {
+                        UomId = box.Id,
+                        FromLocationId = fromLocationId,
+                        ToLocationId = nextLocationId,
+                        FromShelfId = fromShelfId,
+                        ToShelfId = null,
+                        Quantity = box.Quantity,
+                        MoveType = StockMoveTypes.Manual,
+                        SourceType = StockMoveSources.ManufacturingStep,
+                        SourceId = order.Id,
+                        Reason = $"{stepName} completed",
+                        MoveDate = now,
+                        UserId = userId
+                    });
+                }
+
+                await _context.SaveChangesAsync();
+
+                await writeReportAsync(order, userId);
+
+                await _context.SaveChangesAsync();
+                await tx.CommitAsync();
+
+                await _audit.LogAsync(User, $"Complete{stepName}Step",
+                    $"Completed {stepName} for manufacturing order '{order.Number}' ({boxes.Count} box(es), OrderId: {order.Id})",
+                    HttpContext.Connection.RemoteIpAddress?.ToString());
+
+                return Ok(await ToResponseDto(order.Id));
+            }
+            catch (InvalidOperationException ex)
+            {
+                await tx.RollbackAsync();
+                return BadRequest(new { message = ex.Message });
+            }
+            catch
+            {
+                await tx.RollbackAsync();
+                throw;
+            }
+        }
 
         // ---------------------------------------------------------------
         // helpers
@@ -456,7 +1340,8 @@ namespace neotonic.Controllers
                 .Include(o => o.ReleaseOrders).ThenInclude(r => r.TransferOrder!).ThenInclude(t => t.FromLocation)
                 .Include(o => o.ReleaseOrders).ThenInclude(r => r.TransferOrder!).ThenInclude(t => t.ToLocation)
                 .Include(o => o.ReleaseOrders).ThenInclude(r => r.TransferOrder!).ThenInclude(t => t.Material)
-                .Include(o => o.ReleaseOrders).ThenInclude(r => r.TransferOrder!).ThenInclude(t => t.Lines).ThenInclude(l => l.Uom)
+                .Include(o => o.ReleaseOrders).ThenInclude(r => r.TransferOrder!).ThenInclude(t => t.Lines)
+                    .ThenInclude(l => l.Uom).ThenInclude(u => u.Location).ThenInclude(loc => loc.Inventory)
                 .FirstAsync(o => o.Id == id);
             return ToDto(order);
         }
@@ -470,22 +1355,30 @@ namespace neotonic.Controllers
                 Number = o.Number,
                 OrderDate = o.OrderDate,
                 DepartmentName = o.DepartmentName,
+
                 ProductId = o.ProductId,
                 ProductNumber = o.Product.ProductNumber,
                 ProductNameEn = o.Product.NameEn,
                 ProductNameAr = o.Product.NameAr,
+
+                ProtocolId = o.ProtocolId,
+
                 Lot = o.Lot,
                 QuantityToManufacture = o.QuantityToManufacture,
+
                 FillingMaterialId = o.FillingMaterialId,
                 FillingMaterialNumber = o.FillingMaterial.MaterialNumber,
                 FillingMaterialNameEn = o.FillingMaterial.NameEn,
                 FillingMaterialNameAr = o.FillingMaterial.NameAr,
                 FillingMaterialUnits = o.FillingMaterialUnits,
+
                 Status = o.Status,
                 StatusNameEn = statusEn,
                 StatusNameAr = statusAr,
+
                 Notes = o.Notes,
                 IsActive = o.IsActive,
+
                 MaterialLines = o.MaterialLines
                     .OrderBy(l => l.Material.MaterialNumber)
                     .Select(l => new ManufacturingOrderMaterialLineResponseDto
@@ -497,6 +1390,7 @@ namespace neotonic.Controllers
                         MaterialNameAr = l.Material.NameAr,
                         Quantity = l.Quantity
                     }).ToList(),
+
                 ReleaseOrders = o.ReleaseOrders
                     .OrderBy(r => r.Id)
                     .Select(r => new ReleaseOrderResponseDto
@@ -530,6 +1424,10 @@ namespace neotonic.Controllers
                                 Id = l.Id,
                                 UomId = l.UomId,
                                 UomBarcode = l.Uom?.Barcode ?? string.Empty,
+                                UomLocationId = l.Uom?.LocationId,
+                                UomLocationCode = l.Uom?.Location?.Code,
+                                UomLocationNameEn = l.Uom?.Location?.NameEn,
+                                UomLocationNameAr = l.Uom?.Location?.NameAr,
                                 BoxQuantity = l.Uom?.Quantity ?? 0m,
                                 LineQuantity = l.Quantity,
                                 IsScanned = l.IsScanned,
@@ -539,5 +1437,101 @@ namespace neotonic.Controllers
                     }).ToList()
             };
         }
+        private async Task<(decimal ProductWeight, decimal ImpurityWeight, decimal SedimentaryWeight)?>
+      GetStepBeforeFillingTotalsAsync(ManufacturingOrder order)
+        {
+            if (order.ProtocolId is null) return null;
+
+            var steps = await _context.ProtocolSteps
+                .Where(ps => ps.ProtocolId == order.ProtocolId.Value)
+                .OrderBy(ps => ps.OrderIndex)
+                .Select(ps => new { ps.Step.VirtualLocationId })
+                .ToListAsync();
+
+            var fillingIdx = steps.FindIndex(s => s.VirtualLocationId == LocationIds.VirtualFilling);
+            if (fillingIdx <= 0) return null;
+
+            var prevVLocationId = steps[fillingIdx - 1].VirtualLocationId;
+            if (prevVLocationId is null) return null;
+
+            // Product weight: from the report of the step immediately before filling.
+            decimal? productWeight = null;
+            switch (prevVLocationId.Value)
+            {
+                case LocationIds.VirtualColdPress:
+                    productWeight = await _context.ColdPressReports
+                        .Where(x => x.ManufacturingOrderId == order.Id)
+                        .Select(x => (decimal?)x.ProductWeight)
+                        .FirstOrDefaultAsync();
+                    break;
+                case LocationIds.VirtualPress:
+                    productWeight = await _context.PressReports
+                        .Where(x => x.ManufacturingOrderId == order.Id)
+                        .Select(x => (decimal?)x.ProductWeight)
+                        .FirstOrDefaultAsync();
+                    break;
+                case LocationIds.VirtualLayering:
+                    productWeight = await _context.LayeringReports
+                        .Where(x => x.ManufacturingOrderId == order.Id)
+                        .Select(x => (decimal?)x.ProductWeight)
+                        .FirstOrDefaultAsync();
+                    break;
+                case LocationIds.VirtualFiltering:
+                    productWeight = await _context.FilteringReports
+                        .Where(x => x.ManufacturingOrderId == order.Id)
+                        .Select(x => (decimal?)x.ProductWeight)
+                        .FirstOrDefaultAsync();
+                    break;
+                case LocationIds.VirtualGrinding:
+                    productWeight = await _context.GrindingReports
+                        .Where(x => x.ManufacturingOrderId == order.Id)
+                        .Select(x => (decimal?)x.ProductWeight)
+                        .FirstOrDefaultAsync();
+                    break;
+                case LocationIds.VirtualCompressing:
+                    productWeight = await _context.CompressingReports
+                        .Where(x => x.ManufacturingOrderId == order.Id)
+                        .Select(x => (decimal?)x.ProductWeight)
+                        .FirstOrDefaultAsync();
+                    break;
+                default:
+                    return null;
+            }
+
+            if (productWeight is null) return null;
+
+            // Impurity and sedimentary: summed across all reports of all steps for this MO.
+            var impuritySum =
+                (await _context.ColdPressReports.Where(r => r.ManufacturingOrderId == order.Id).SumAsync(r => (decimal?)r.ImpurityWeight) ?? 0m) +
+                (await _context.PressReports.Where(r => r.ManufacturingOrderId == order.Id).SumAsync(r => (decimal?)r.ImpurityWeight) ?? 0m) +
+                (await _context.LayeringReports.Where(r => r.ManufacturingOrderId == order.Id).SumAsync(r => (decimal?)r.ImpurityWeight) ?? 0m) +
+                (await _context.FilteringReports.Where(r => r.ManufacturingOrderId == order.Id).SumAsync(r => (decimal?)r.ImpurityWeight) ?? 0m) +
+                (await _context.GrindingReports.Where(r => r.ManufacturingOrderId == order.Id).SumAsync(r => (decimal?)r.ImpurityWeight) ?? 0m) +
+                (await _context.CompressingReports.Where(r => r.ManufacturingOrderId == order.Id).SumAsync(r => (decimal?)r.ImpurityWeight) ?? 0m);
+
+            var sedimentarySum =
+                (await _context.ColdPressReports.Where(r => r.ManufacturingOrderId == order.Id).SumAsync(r => (decimal?)r.SedimentaryWeight) ?? 0m) +
+                (await _context.PressReports.Where(r => r.ManufacturingOrderId == order.Id).SumAsync(r => (decimal?)r.SedimentaryWeight) ?? 0m) +
+                (await _context.LayeringReports.Where(r => r.ManufacturingOrderId == order.Id).SumAsync(r => (decimal?)r.SedimentaryWeight) ?? 0m) +
+                (await _context.FilteringReports.Where(r => r.ManufacturingOrderId == order.Id).SumAsync(r => (decimal?)r.SedimentaryWeight) ?? 0m) +
+                (await _context.GrindingReports.Where(r => r.ManufacturingOrderId == order.Id).SumAsync(r => (decimal?)r.SedimentaryWeight) ?? 0m) +
+                (await _context.CompressingReports.Where(r => r.ManufacturingOrderId == order.Id).SumAsync(r => (decimal?)r.SedimentaryWeight) ?? 0m);
+
+            return (productWeight.Value, impuritySum, sedimentarySum);
+        }
+
+        private async Task<long> AllocateUomNumberAsync()
+        {
+            var max = await _context.UOMs.Select(u => (long?)u.Number).MaxAsync() ?? 0L;
+            return max + 1;
+        }
+
+        private async Task<string> AllocateBarcodeAsync()
+        {
+            var n = await AllocateUomNumberAsync();
+            return n.ToString("D8");
+        }
+        private string CurrentUserId() =>
+    User.FindFirst(System.IdentityModel.Tokens.Jwt.JwtRegisteredClaimNames.Sub)?.Value ?? "unknown";
     }
 }

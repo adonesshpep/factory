@@ -72,12 +72,15 @@ namespace neotonic.Controllers
 
                 var order = new ReleaseOrder
                 {
-                    Number = dto.Number.Trim(),
                     OrderDate = dto.OrderDate ?? DateTime.UtcNow,
                     ManufacturingOrderId = dto.ManufacturingOrderId,
                     Notes = string.IsNullOrWhiteSpace(dto.Notes) ? null : dto.Notes.Trim(),
                     TransferOrderId = transfer.Id
                 };
+
+                if (dto.Number.HasValue)
+                    order.Number = dto.Number.Value;
+
                 _context.ReleaseOrders.Add(order);
                 await _context.SaveChangesAsync();
                 await tx.CommitAsync();
@@ -108,7 +111,7 @@ namespace neotonic.Controllers
                 .FirstOrDefaultAsync(o => o.Id == id);
             if (order is null) return NotFound(new { message = "Release order not found" });
 
-            if (!string.IsNullOrWhiteSpace(dto.Number)) order.Number = dto.Number.Trim();
+            if (dto.Number.HasValue) order.Number = dto.Number.Value;
             if (dto.OrderDate.HasValue) order.OrderDate = dto.OrderDate.Value;
             if (dto.ManufacturingOrderId.HasValue) order.ManufacturingOrderId = dto.ManufacturingOrderId.Value;
             if (dto.Notes != null)
@@ -303,6 +306,7 @@ namespace neotonic.Controllers
                 Number = o.Number,
                 OrderDate = o.OrderDate,
                 ManufacturingOrderId = o.ManufacturingOrderId,
+                ManufacturingOrderNumber = 0L,
                 Notes = o.Notes,
                 IsActive = o.IsActive,
                 TransferOrder = o.TransferOrder is null ? null : ToTransferDto(o.TransferOrder)

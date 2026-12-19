@@ -36,23 +36,33 @@ namespace neotonic.Controllers
             {
                 if (dto.ContractReviewId is null)
                     return BadRequest(new { message = "ContractReviewId is required for a supplier sample" });
-                if (dto.UomId is not null)
-                    return BadRequest(new { message = "UomId must not be set for a supplier sample" });
+                if (dto.UomId is not null || dto.ManufacturingOrderId is not null)
+                    return BadRequest(new { message = "UomId and ManufacturingOrderId must not be set for a supplier sample" });
 
                 var review = await _context.ContractReviews.FindAsync(dto.ContractReviewId.Value);
                 if (review is null || !review.IsActive)
                     return BadRequest(new { message = "Contract review does not exist or is inactive" });
             }
-            else
+            else if (type == SampleTypes.Delivery || type == SampleTypes.Preparing)
             {
                 if (dto.UomId is null)
-                    return BadRequest(new { message = "UomId is required for a delivery sample" });
-                if (dto.ContractReviewId is not null)
-                    return BadRequest(new { message = "ContractReviewId must not be set for a delivery sample" });
+                    return BadRequest(new { message = "UomId is required for a delivery/preparing sample" });
+                if (dto.ContractReviewId is not null || dto.ManufacturingOrderId is not null)
+                    return BadRequest(new { message = "ContractReviewId and ManufacturingOrderId must not be set" });
 
                 var uomExists = await _context.UOMs.AnyAsync(u => u.Id == dto.UomId.Value);
-                if (!uomExists)
-                    return BadRequest(new { message = "Box does not exist" });
+                if (!uomExists) return BadRequest(new { message = "Box does not exist" });
+            }
+            else // Manufacturing or Sedimentary
+            {
+                if (dto.ManufacturingOrderId is null)
+                    return BadRequest(new { message = "ManufacturingOrderId is required for this sample type" });
+                if (dto.UomId is not null || dto.ContractReviewId is not null)
+                    return BadRequest(new { message = "UomId and ContractReviewId must not be set for manufacturing/sedimentary samples" });
+
+                var moExists = await _context.ManufacturingOrders
+                    .AnyAsync(o => o.Id == dto.ManufacturingOrderId.Value);
+                if (!moExists) return BadRequest(new { message = "Manufacturing order does not exist" });
             }
 
             var sample = new Sample
@@ -62,6 +72,7 @@ namespace neotonic.Controllers
                 SampleDate = dto.SampleDate!.Value,
                 ContractReviewId = dto.ContractReviewId,
                 UomId = dto.UomId,
+                ManufacturingOrderId = dto.ManufacturingOrderId,
                 Notes = string.IsNullOrWhiteSpace(dto.Notes) ? null : dto.Notes.Trim()
             };
 
@@ -69,7 +80,7 @@ namespace neotonic.Controllers
             try
             {
                 _context.Samples.Add(sample);
-                await _context.SaveChangesAsync();  // sample.Id assigned
+                await _context.SaveChangesAsync();
 
                 if (type == SampleTypes.Delivery)
                 {
@@ -80,7 +91,7 @@ namespace neotonic.Controllers
                         relatedId: sample.Id);
                 }
 
-                await _context.SaveChangesAsync();  // commits the notification in the same transaction
+                await _context.SaveChangesAsync();
                 await tx.CommitAsync();
             }
             catch (DbUpdateException ex) when (ex.InnerException is SqlException sqlEx && sqlEx.Number is 2601 or 2627)
@@ -102,14 +113,14 @@ namespace neotonic.Controllers
 
             return Ok(await ToResponseDto(sample.Id));
         }
-
         [HttpGet("index")]
         public async Task<IActionResult> Index(
-            [FromQuery] int page = 1,
-            [FromQuery] int pageSize = 20,
-            [FromQuery] int? contractReviewId = null,
-            [FromQuery] int? uomId = null,
-            [FromQuery] SampleTypes? sampleType = null)
+    [FromQuery] int page = 1,
+    [FromQuery] int pageSize = 20,
+    [FromQuery] int? contractReviewId = null,
+    [FromQuery] int? uomId = null,
+    [FromQuery] int? manufacturingOrderId = null,
+    [FromQuery] SampleTypes? sampleType = null)
         {
             if (page < 1) page = 1;
             if (pageSize < 1 || pageSize > 100) pageSize = 20;
@@ -118,6 +129,7 @@ namespace neotonic.Controllers
 
             if (contractReviewId.HasValue) query = query.Where(s => s.ContractReviewId == contractReviewId.Value);
             if (uomId.HasValue) query = query.Where(s => s.UomId == uomId.Value);
+            if (manufacturingOrderId.HasValue) query = query.Where(s => s.ManufacturingOrderId == manufacturingOrderId.Value);
             if (sampleType.HasValue) query = query.Where(s => s.SampleType == sampleType.Value);
 
             var ordered = query.OrderByDescending(s => s.SampleDate).ThenByDescending(s => s.Id);
@@ -238,8 +250,8 @@ namespace neotonic.Controllers
             _context.Samples
                 .Include(s => s.ContractReview!).ThenInclude(cr => cr.Supplier)
                 .Include(s => s.ContractReview!).ThenInclude(cr => cr.RFQ).ThenInclude(r => r.Material)
-                .Include(s => s.Uom!).ThenInclude(u => u.Material);
-
+                .Include(s => s.Uom!).ThenInclude(u => u.Material)
+                .Include(s => s.ManufacturingOrder);
         private async Task<SampleResponseDto> ToResponseDto(int id)
         {
             var sample = await QueryWithIncludes().FirstAsync(s => s.Id == id);
@@ -250,7 +262,9 @@ namespace neotonic.Controllers
         {
             Supplier? supplier = null;
             ContractReview? review = null;
-            int materialId; string materialNumber, materialEn, materialAr;
+            int? materialId = null;
+            string? materialNumber = null, materialEn = null, materialAr = null;
+            long? moNumber = null;
 
             if (s.SampleType == SampleTypes.Supplier)
             {
@@ -259,10 +273,15 @@ namespace neotonic.Controllers
                 var m = review.RFQ.Material;
                 materialId = m.Id; materialNumber = m.MaterialNumber; materialEn = m.NameEn; materialAr = m.NameAr;
             }
-            else
+            else if (s.SampleType == SampleTypes.Delivery || s.SampleType == SampleTypes.Preparing)
             {
                 var m = s.Uom!.Material!;
                 materialId = m.Id; materialNumber = m.MaterialNumber; materialEn = m.NameEn; materialAr = m.NameAr;
+            }
+            else
+            {
+                // Manufacturing / Sedimentary — no single material; MO is the context.
+                moNumber = s.ManufacturingOrder?.Number;
             }
 
             return new SampleResponseDto
@@ -287,6 +306,9 @@ namespace neotonic.Controllers
 
                 UomId = s.UomId,
                 UomBarcode = s.Uom?.Barcode,
+
+                ManufacturingOrderId = s.ManufacturingOrderId,
+                ManufacturingOrderNumber = moNumber,
 
                 Notes = s.Notes,
                 IsActive = s.IsActive

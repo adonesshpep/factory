@@ -30,6 +30,16 @@ namespace neotonic.Models
         [Required, MaxLength(50)]
         [Column("accounting_code")]
         public string AccountingCode { get; set; } = string.Empty;
+        [Column("kind")]
+        public ProductKinds Kind { get; set; } = ProductKinds.Storage;
+
+        [Column("weight", TypeName = "decimal(18,3)")]
+        public decimal? Weight { get; set; }
+
+        public int? SourceProductId { get; set; }
+
+        [ForeignKey(nameof(SourceProductId))]
+        public Product? SourceProduct { get; set; }
 
         public int? ProtocolId { get; set; }
 
@@ -44,6 +54,15 @@ namespace neotonic.Models
 
         [ForeignKey(nameof(CategoryId))]
         public Category Category { get; set; } = null!;
+        public int? ImpurityMaterialId { get; set; }
+
+        [ForeignKey(nameof(ImpurityMaterialId))]
+        public Material? ImpurityMaterial { get; set; }
+
+        public int? SedimentaryMaterialId { get; set; }
+
+        [ForeignKey(nameof(SedimentaryMaterialId))]
+        public Material? SedimentaryMaterial { get; set; }
 
         [MaxLength(50)]
         [Column("lot_code")]

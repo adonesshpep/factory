@@ -1,0 +1,22 @@
+﻿using neotonic.Models;
+
+namespace neotonic.Helpers
+{
+    public static class ByproductMaterials
+    {
+        /// <summary>
+        /// Returns an error message if the product cannot accept the given impurity/sedimentary
+        /// weights because no byproduct material is configured on it. Returns null if valid.
+        /// </summary>
+        public static string? Validate(Product product, decimal impurityWeight, decimal sedimentaryWeight)
+        {
+            if (impurityWeight > 0 && product.ImpurityMaterialId is null)
+                return "Product has no impurity material configured; impurity weight must be zero";
+
+            if (sedimentaryWeight > 0 && product.SedimentaryMaterialId is null)
+                return "Product has no sedimentary material configured; sedimentary weight must be zero";
+
+            return null;
+        }
+    }
+}

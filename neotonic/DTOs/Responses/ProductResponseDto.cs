@@ -9,6 +9,15 @@
         public string AccountingCode { get; set; } = string.Empty;
         public string? LotCode { get; set; }
         public string? Notes { get; set; }
+        public int? ImpurityMaterialId { get; set; }
+        public string? ImpurityMaterialNumber { get; set; }
+        public string? ImpurityMaterialNameEn { get; set; }
+        public string? ImpurityMaterialNameAr { get; set; }
+
+        public int? SedimentaryMaterialId { get; set; }
+        public string? SedimentaryMaterialNumber { get; set; }
+        public string? SedimentaryMaterialNameEn { get; set; }
+        public string? SedimentaryMaterialNameAr { get; set; }
         public int CategoryId { get; set; }
         public string CategoryNameEn { get; set; } = string.Empty;
         public string CategoryNameAr { get; set; } = string.Empty;

@@ -10,10 +10,19 @@ namespace neotonic.DTOs.Responses
         public int ToLocationId { get; set; }
         public string ToLocationCode { get; set; } = string.Empty;
 
-        public int MaterialId { get; set; }
+        public UOMKinds Kind { get; set; }
+        public string KindNameEn { get; set; } = string.Empty;
+        public string KindNameAr { get; set; } = string.Empty;
+
+        public int? MaterialId { get; set; }
         public string MaterialNumber { get; set; } = string.Empty;
         public string MaterialNameEn { get; set; } = string.Empty;
         public string MaterialNameAr { get; set; } = string.Empty;
+
+        public int? ProductId { get; set; }
+        public string ProductNumber { get; set; } = string.Empty;
+        public string ProductNameEn { get; set; } = string.Empty;
+        public string ProductNameAr { get; set; } = string.Empty;
 
         public decimal Quantity { get; set; }
         public decimal SatisfiedQuantity { get; set; }

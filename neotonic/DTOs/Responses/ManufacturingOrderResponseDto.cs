@@ -13,7 +13,7 @@ namespace neotonic.DTOs.Responses
         public string ProductNumber { get; set; } = string.Empty;
         public string ProductNameEn { get; set; } = string.Empty;
         public string ProductNameAr { get; set; } = string.Empty;
-
+        public int? ProtocolId { get; set; }
         public string Lot { get; set; } = string.Empty;
         public decimal QuantityToManufacture { get; set; }
 

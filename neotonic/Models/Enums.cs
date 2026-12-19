@@ -76,20 +76,25 @@ namespace neotonic.Models
     {
         [Description("نقل|Move")] Move = 1,
         [Description("تقسيم|Split")] Split = 2,
-        [Description("نقل يدوي|Manual")] Manual = 3
+        [Description("نقل يدوي|Manual")] Manual = 3,
+    
     }
     public enum StockMoveSources
     {
         [Description("بدون|None")] None = 0,
         [Description("أمر نقل|Transfer order")] TransferOrder = 1,
         [Description("شهادة تحليل|Certificate of analysis")] CertificateOfAnalysis = 2,
-        [Description("خطوة تحضير|Preparing step")] PreparingStep = 3
+        [Description("خطوة تحضير|Preparing step")] PreparingStep = 3,
+        [Description("خطوة تصنيع|Manufacturing step")] ManufacturingStep = 4,
+        [Description("أمر تعبئة|Filling order")] FillingOrder = 5,
     }
     public enum SampleTypes
     {
         [Description("مورد|Supplier")] Supplier = 1,
         [Description("استلام|Delivery")] Delivery = 2,
-        [Description("تحضير|Preparing")] Preparing = 3
+        [Description("تحضير|Preparing")] Preparing = 3,
+        [Description("تصنيع|Manufacturing")] Manufacturing = 4,
+        [Description("رواسب|Sedimentary")] Sedimentary = 5
     }
 
     // ---- inventory ----
@@ -186,6 +191,20 @@ namespace neotonic.Models
         [Description("مؤرشف|Archived")] Archived = 3
     }
     public enum ManufacturingOrderStatuses
+    {
+        [Description("جديد|New")] New = 1,
+        [Description("تم|Done")] Done = 2,
+        [Description("قيد التنفيذ|In Progress")] InProgress = 3,
+        [Description("منفذ|Executed")] Executed = 4,
+        [Description("ملغي|Cancelled")] Cancelled = 5
+    }
+    public enum ProductKinds
+    {
+        [Description("مخزن|Storage")] Storage = 1,
+        [Description("قابل للبيع|Sellable")] Sellable = 2
+    }
+
+    public enum FillingOrderStatuses
     {
         [Description("جديد|New")] New = 1,
         [Description("تم|Done")] Done = 2,

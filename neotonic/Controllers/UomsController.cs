@@ -69,17 +69,38 @@ namespace neotonic.Controllers
         [HttpGet("by-barcode/{barcode}")]
         public async Task<IActionResult> GetByBarcode(string barcode)
         {
+            if (string.IsNullOrWhiteSpace(barcode))
+                return BadRequest(new { message = "Barcode is required" });
+
             var raw = barcode.Trim();
-            var normalized = raw.Length < 8 ? raw.PadLeft(8, '0') : raw;
-            var box = await _context.UOMs
+
+            // Candidate priority:
+            //   1. 8-digit padded (the canonical form used by every code path that writes barcodes)
+            //   2. 6-digit padded (in case some legacy rows use the shorter form)
+            //   3. raw as-is (in case a row was inserted without padding)
+            // Deduplicate so an 8-digit input does exactly one lookup.
+            var candidates = new List<string>();
+            if (raw.Length < 8) candidates.Add(raw.PadLeft(8, '0'));
+            if (raw.Length < 6) candidates.Add(raw.PadLeft(6, '0'));
+            candidates.Add(raw);
+            candidates = candidates.Distinct().ToList();
+
+            // Single query — fetch every possible match, then pick by priority.
+            var matched = await _context.UOMs
                 .Include(u => u.Location).ThenInclude(l => l.Inventory)
                 .Include(u => u.Shelf).ThenInclude(s => s!.Location).ThenInclude(l => l.Inventory)
                 .Include(u => u.Material)
                 .Include(u => u.Product)
-                .FirstOrDefaultAsync(u => u.Barcode == normalized);
+                .Where(u => candidates.Contains(u.Barcode))
+                .ToListAsync();
+
+            var box = candidates
+                .Select(c => matched.FirstOrDefault(b => b.Barcode == c))
+                .FirstOrDefault(b => b is not null);
 
             if (box is null) return NotFound(new { message = "Box not found" });
 
+            // ---- everything below is unchanged from the existing method ----
             var dto = ToBox(box);
 
             var origin = await _context.GetAsync(box.Id);
@@ -172,7 +193,7 @@ namespace neotonic.Controllers
                     .Select(r => new { r.TransferOrderId, r.Number })
                     .ToListAsync();
                 foreach (var r in relNumbers)
-                    transferNumbers[r.TransferOrderId!.Value] = r.Number;
+                    transferNumbers[r.TransferOrderId!.Value] = r.Number.ToString();
             }
 
             var items = boxes.Select(box =>

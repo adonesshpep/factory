@@ -9,7 +9,7 @@ using System.ComponentModel.DataAnnotations.Schema;
 namespace neotonic.Models
 {
     [Table("samples")]
-    [Index(nameof(Number), IsUnique = true, Name = "ix_samples_number")]
+    [Index(nameof(SampleType), nameof(Number), IsUnique = true, Name = "ix_samples_type_number")]
     [Index(nameof(ContractReviewId), Name = "ix_samples_contract_review")]
     [Index(nameof(UomId), Name = "ix_samples_uom")]
     public class Sample
@@ -26,7 +26,10 @@ namespace neotonic.Models
 
         [Column("sample_date")]
         public DateTime SampleDate { get; set; }
+        public int? ManufacturingOrderId { get; set; }
 
+        [ForeignKey(nameof(ManufacturingOrderId))]
+        public ManufacturingOrder? ManufacturingOrder { get; set; }
         public int? ContractReviewId { get; set; }
 
         [ForeignKey(nameof(ContractReviewId))]

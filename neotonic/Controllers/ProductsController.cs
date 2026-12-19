@@ -54,7 +54,21 @@ namespace neotonic.Controllers
                 if (!ManufacturingStepType.Matches(protocol.StepType))
                     return BadRequest(new { message = "Protocol is not a manufacturing protocol" });
             }
+            if (dto.ImpurityMaterialId.HasValue)
+            {
+                var impurity = await _context.Materials
+                    .FirstOrDefaultAsync(m => m.Id == dto.ImpurityMaterialId.Value && m.IsActive);
+                if (impurity is null)
+                    return BadRequest(new { message = "Impurity material does not exist or is inactive" });
+            }
 
+            if (dto.SedimentaryMaterialId.HasValue)
+            {
+                var sedimentary = await _context.Materials
+                    .FirstOrDefaultAsync(m => m.Id == dto.SedimentaryMaterialId.Value && m.IsActive);
+                if (sedimentary is null)
+                    return BadRequest(new { message = "Sedimentary material does not exist or is inactive" });
+            }
 
             var product = new Product
             {
@@ -66,7 +80,9 @@ namespace neotonic.Controllers
                 CategoryId = category.Id,
                 LotCode = string.IsNullOrWhiteSpace(dto.LotCode) ? null : dto.LotCode.Trim(),
                 IsSerialized = dto.IsSerialized,
-                ProtocolId = dto.ProtocolId
+                ProtocolId = dto.ProtocolId,
+                ImpurityMaterialId = dto.ImpurityMaterialId,
+                SedimentaryMaterialId = dto.SedimentaryMaterialId
             };
 
             try
@@ -92,22 +108,7 @@ namespace neotonic.Controllers
                 $"Created product '{product.NameEn}' / '{product.NameAr}' (Id: {product.Id}, Number: {product.ProductNumber})",
                 HttpContext.Connection.RemoteIpAddress?.ToString());
 
-            return Ok(new ProductResponseDto
-            {
-                Id = product.Id,
-                NameEn = product.NameEn,
-                NameAr = product.NameAr,
-                ProductNumber = product.ProductNumber,
-                AccountingCode = product.AccountingCode,
-                Notes = product.Notes,
-                CategoryId = category.Id,
-                CategoryNameEn = category.NameEn,
-                CategoryNameAr = category.NameAr,
-                IsActive = product.IsActive,
-                LotCode = product.LotCode,
-                IsSerialized = product.IsSerialized,
-                ProtocolId = product.ProtocolId
-            });
+            return Ok(await ToResponseDto(product));
         }
         [HttpPut("update/{id}")]
         public async Task<IActionResult> Update(int id, UpdateProductDto dto)
@@ -168,6 +169,23 @@ namespace neotonic.Controllers
                     return BadRequest(new { message = "Protocol is not a manufacturing protocol" });
                 product.ProtocolId = protocol.Id;
             }
+            if (dto.ImpurityMaterialId.HasValue)
+            {
+                var impurity = await _context.Materials
+                    .FirstOrDefaultAsync(m => m.Id == dto.ImpurityMaterialId.Value && m.IsActive);
+                if (impurity is null)
+                    return BadRequest(new { message = "Impurity material does not exist or is inactive" });
+                product.ImpurityMaterialId = impurity.Id;
+            }
+
+            if (dto.SedimentaryMaterialId.HasValue)
+            {
+                var sedimentary = await _context.Materials
+                    .FirstOrDefaultAsync(m => m.Id == dto.SedimentaryMaterialId.Value && m.IsActive);
+                if (sedimentary is null)
+                    return BadRequest(new { message = "Sedimentary material does not exist or is inactive" });
+                product.SedimentaryMaterialId = sedimentary.Id;
+            }
 
 
             if (dto.IsSerialized.HasValue)
@@ -207,6 +225,7 @@ namespace neotonic.Controllers
             var query = _context.Products
                 .Include(m => m.Category)
                 .Include(m => m.Protocol)
+                .Include(m => m.ImpurityMaterial).Include(m => m.SedimentaryMaterial)
                 .OrderBy(m => m.Id);
 
             var totalCount = await query.CountAsync();
@@ -231,7 +250,15 @@ namespace neotonic.Controllers
                     ProtocolId = m.ProtocolId,
                     ProtocolNumber = m.Protocol != null ? m.Protocol.ProtocolNumber : null,
                     ProtocolNameEn = m.Protocol != null ? m.Protocol.NameEn : null,
-                    ProtocolNameAr = m.Protocol != null ? m.Protocol.NameAr : null
+                    ProtocolNameAr = m.Protocol != null ? m.Protocol.NameAr : null,
+                    ImpurityMaterialId = m.ImpurityMaterialId,
+                    ImpurityMaterialNumber = m.ImpurityMaterial != null ? m.ImpurityMaterial.MaterialNumber : null,
+                    ImpurityMaterialNameEn = m.ImpurityMaterial != null ? m.ImpurityMaterial.NameEn : null,
+                    ImpurityMaterialNameAr = m.ImpurityMaterial != null ? m.ImpurityMaterial.NameAr : null,
+                    SedimentaryMaterialId = m.SedimentaryMaterialId,
+                    SedimentaryMaterialNumber = m.SedimentaryMaterial != null ? m.SedimentaryMaterial.MaterialNumber : null,
+                    SedimentaryMaterialNameEn = m.SedimentaryMaterial != null ? m.SedimentaryMaterial.NameEn : null,
+                    SedimentaryMaterialNameAr = m.SedimentaryMaterial != null ? m.SedimentaryMaterial.NameAr : null,
                 })
                 .ToListAsync();
 
@@ -298,6 +325,8 @@ namespace neotonic.Controllers
         {
             await _context.Entry(product).Reference(m => m.Category).LoadAsync();
             await _context.Entry(product).Reference(m => m.Protocol).LoadAsync();
+            await _context.Entry(product).Reference(m => m.ImpurityMaterial).LoadAsync();
+            await _context.Entry(product).Reference(m => m.SedimentaryMaterial).LoadAsync();
 
             return new ProductResponseDto
             {
@@ -316,7 +345,15 @@ namespace neotonic.Controllers
                 ProtocolId = product.ProtocolId,
                 ProtocolNumber = product.Protocol?.ProtocolNumber,
                 ProtocolNameEn = product.Protocol?.NameEn,
-                ProtocolNameAr = product.Protocol?.NameAr
+                ProtocolNameAr = product.Protocol?.NameAr,
+                ImpurityMaterialId = product.ImpurityMaterialId,
+                ImpurityMaterialNumber = product.ImpurityMaterial?.MaterialNumber,
+                ImpurityMaterialNameEn = product.ImpurityMaterial?.NameEn,
+                ImpurityMaterialNameAr = product.ImpurityMaterial?.NameAr,
+                SedimentaryMaterialId = product.SedimentaryMaterialId,
+                SedimentaryMaterialNumber = product.SedimentaryMaterial?.MaterialNumber,
+                SedimentaryMaterialNameEn = product.SedimentaryMaterial?.NameEn,
+                SedimentaryMaterialNameAr = product.SedimentaryMaterial?.NameAr,
             };
         }
     }

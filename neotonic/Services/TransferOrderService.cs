@@ -1,4 +1,5 @@
 ﻿using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage;
 using neotonic.DTOs.Responses;
 using neotonic.Models;
 
@@ -128,16 +129,14 @@ namespace neotonic.Services
 
         public async Task<TransferOrder> MarkDoneAsync(int transferOrderId, CancellationToken ct = default)
         {
-            await using var tx = await _context.Database.BeginTransactionAsync(ct);
+            var ownTx = _context.Database.CurrentTransaction is null;
+            await using var tx = ownTx ? await _context.Database.BeginTransactionAsync(ct) : (IDbContextTransaction?)null;
             try
             {
                 var order = await _context.TransferOrders
                     .Include(o => o.Lines)
                     .FirstOrDefaultAsync(o => o.Id == transferOrderId, ct)
                     ?? throw new InvalidOperationException("Transfer order not found");
-
-                //if (order.Status != TransferOrderStatuses.New)
-                //    throw new InvalidOperationException("Only a New transfer order can be marked Done");
 
                 if (order.Lines.Count == 0)
                     throw new InvalidOperationException("Cannot mark Done an order with no lines");
@@ -174,12 +173,13 @@ namespace neotonic.Services
 
                 order.Status = TransferOrderStatuses.Done;
                 await _context.SaveChangesAsync(ct);
-                await tx.CommitAsync(ct);
+
+                if (ownTx) await tx!.CommitAsync(ct);
                 return order;
             }
             catch
             {
-                await tx.RollbackAsync(ct);
+                if (ownTx) await tx!.RollbackAsync(ct);
                 throw;
             }
         }
@@ -199,11 +199,12 @@ namespace neotonic.Services
         }
 
         public async Task<TransferOrder> FinishAsync(int transferOrderId, IEnumerable<int> scannedUomIds,
-            CancellationToken ct = default)
+     CancellationToken ct = default)
         {
             var scanned = scannedUomIds.Distinct().ToList();
 
-            await using var tx = await _context.Database.BeginTransactionAsync(ct);
+            var ownTx = _context.Database.CurrentTransaction is null;
+            await using var tx = ownTx ? await _context.Database.BeginTransactionAsync(ct) : (IDbContextTransaction?)null;
             try
             {
                 var order = await _context.TransferOrders
@@ -274,6 +275,8 @@ namespace neotonic.Services
 
                         box.Quantity -= line.Quantity;
 
+                        line.UomId = child.Id;   // ← THE FIX
+
                         _context.StockMoves.Add(new StockMove
                         {
                             UomId = child.Id,
@@ -305,16 +308,16 @@ namespace neotonic.Services
                 order.Status = TransferOrderStatuses.Executed;
                 order.ExecutedAt = DateTime.UtcNow;
                 await _context.SaveChangesAsync(ct);
-                await tx.CommitAsync(ct);
+
+                if (ownTx) await tx!.CommitAsync(ct);
                 return order;
             }
             catch
             {
-                await tx.RollbackAsync(ct);
+                if (ownTx) await tx!.RollbackAsync(ct);
                 throw;
             }
         }
-
         public async Task<List<UomListItemDto>> GetCandidatesAsync(int transferOrderId, CancellationToken ct = default)
         {
             var order = await _context.TransferOrders.AsNoTracking()

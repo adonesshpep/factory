@@ -18,6 +18,8 @@ namespace neotonic.DTOs.Creates
         // Supplier sample -> ContractReviewId required, UomId must be null
         [Range(1, int.MaxValue)]
         public int? ContractReviewId { get; set; }
+        [Range(1, int.MaxValue)]
+        public int? ManufacturingOrderId { get; set; }
 
         // Delivery sample -> UomId required, ContractReviewId must be null
         [Range(1, int.MaxValue)]

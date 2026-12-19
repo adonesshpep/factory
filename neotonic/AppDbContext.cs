@@ -544,6 +544,18 @@ public class AppDbContext : IdentityDbContext<AppUser>
     public DbSet<MaintenanceScheduleDetail> MaintenanceScheduleDetails { get; set; }
     public DbSet<ManufacturingOrder> ManufacturingOrders { get; set; }
     public DbSet<ManufacturingOrderMaterialLine> ManufacturingOrderMaterialLines { get; set; }
+    public DbSet<ColdPressReport> ColdPressReports { get; set; }
+    public DbSet<PressReport> PressReports { get; set; }
+    public DbSet<LayeringReport> LayeringReports { get; set; }
+    public DbSet<FilteringReport> FilteringReports { get; set; }
+    public DbSet<FillingReport> FillingReports { get; set; }
+    public DbSet<GrindingReport> GrindingReports { get; set; }
+    public DbSet<CompressingReport> CompressingReports { get; set; }
+    public DbSet<FillingReportLine> FillingReportLines { get; set; }
+    public DbSet<FillingOrder> FillingOrders { get; set; }
+    public DbSet<FillingOrderAdditionalMaterial> FillingOrderAdditionalMaterials { get; set; }
+    public DbSet<FillingOrderFill> FillingOrderFills { get; set; }
+    public DbSet<FillingOrderScrap> FillingOrderScraps { get; set; }
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         base.OnModelCreating(modelBuilder);
@@ -611,6 +623,13 @@ public class AppDbContext : IdentityDbContext<AppUser>
                   .HasForeignKey(m => m.CategoryId).OnDelete(DeleteBehavior.Restrict);
             entity.HasOne(p => p.Protocol).WithMany()
            .HasForeignKey(p => p.ProtocolId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne(p => p.ImpurityMaterial).WithMany()
+      .HasForeignKey(p => p.ImpurityMaterialId).OnDelete(DeleteBehavior.Restrict);
+
+            entity.HasOne(p => p.SedimentaryMaterial).WithMany()
+                  .HasForeignKey(p => p.SedimentaryMaterialId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne(p => p.SourceProduct).WithMany()
+      .HasForeignKey(p => p.SourceProductId).OnDelete(DeleteBehavior.Restrict);
         }
         );
         modelBuilder.HasSequence<int>("worker_number_seq").StartsAt(1).IncrementsBy(1);
@@ -680,17 +699,22 @@ public class AppDbContext : IdentityDbContext<AppUser>
             entity.ToTable("samples", t =>
             {
                 t.HasCheckConstraint("ck_samples_link_supplier",
-                    "sample_type <> 1 OR (ContractReviewId IS NOT NULL AND UomId IS NULL)");
+                    "sample_type <> 1 OR (ContractReviewId IS NOT NULL AND UomId IS NULL AND ManufacturingOrderId IS NULL)");
                 t.HasCheckConstraint("ck_samples_link_delivery",
-                    "sample_type <> 2 OR (UomId IS NOT NULL AND ContractReviewId IS NULL)");
+                    "sample_type <> 2 OR (UomId IS NOT NULL AND ContractReviewId IS NULL AND ManufacturingOrderId IS NULL)");
                 t.HasCheckConstraint("ck_samples_link_preparing",
-                    "sample_type <> 3 OR (UomId IS NOT NULL AND ContractReviewId IS NULL)");
+                    "sample_type <> 3 OR (UomId IS NOT NULL AND ContractReviewId IS NULL AND ManufacturingOrderId IS NULL)");
+                t.HasCheckConstraint("ck_samples_link_manufacturing",
+                    "sample_type <> 4 OR (ManufacturingOrderId IS NOT NULL AND UomId IS NULL AND ContractReviewId IS NULL)");
+                t.HasCheckConstraint("ck_samples_link_sedimentary",
+                    "sample_type <> 5 OR (ManufacturingOrderId IS NOT NULL AND UomId IS NULL AND ContractReviewId IS NULL)");
             });
             entity.HasOne(s => s.ContractReview).WithMany()
                   .HasForeignKey(s => s.ContractReviewId).OnDelete(DeleteBehavior.Restrict);
-
             entity.HasOne(s => s.Uom).WithMany(u => u.Samples)
                   .HasForeignKey(s => s.UomId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne(s => s.ManufacturingOrder).WithMany()
+                  .HasForeignKey(s => s.ManufacturingOrderId).OnDelete(DeleteBehavior.Restrict);
         });
 
         modelBuilder.Entity<CertificateOfAnalysis>(entity =>
@@ -910,6 +934,9 @@ public class AppDbContext : IdentityDbContext<AppUser>
             entity.ToTable("transfer_orders", t =>
             {
                 t.HasCheckConstraint("ck_transfer_orders_locations", "[FromLocationId] <> [ToLocationId]");
+                t.HasCheckConstraint("ck_transfer_orders_kind_link",
+                    "([kind] = 1 AND [MaterialId] IS NOT NULL AND [ProductId] IS NULL) OR " +
+                    "([kind] = 2 AND [ProductId] IS NOT NULL AND [MaterialId] IS NULL)");
             });
 
             entity.HasOne(o => o.FromLocation).WithMany()
@@ -918,6 +945,8 @@ public class AppDbContext : IdentityDbContext<AppUser>
                   .HasForeignKey(o => o.ToLocationId).OnDelete(DeleteBehavior.Restrict);
             entity.HasOne(o => o.Material).WithMany()
                   .HasForeignKey(o => o.MaterialId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne(o => o.Product).WithMany()
+                  .HasForeignKey(o => o.ProductId).OnDelete(DeleteBehavior.Restrict);
         });
         modelBuilder.Entity<Notification>().ToTable("notifications");
 
@@ -1017,15 +1046,23 @@ public class AppDbContext : IdentityDbContext<AppUser>
             entity.HasIndex(r => r.UomId).HasDatabaseName("ix_purification_reports_uom");
         });
         modelBuilder.HasSequence<long>("release_order_number_seq").StartsAt(1).IncrementsBy(1);
-
+        modelBuilder.HasSequence<long>("filling_order_number_seq").StartsAt(1).IncrementsBy(1);
         modelBuilder.Entity<ReleaseOrder>(entity =>
         {
+            entity.ToTable("release_orders", t =>
+                t.HasCheckConstraint("ck_release_orders_owner",
+                    "([ManufacturingOrderId] IS NOT NULL AND [FillingOrderId] IS NULL) OR " +
+                    "([ManufacturingOrderId] IS NULL AND [FillingOrderId] IS NOT NULL)"));
+
             entity.Property(r => r.Number)
                   .HasDefaultValueSql("NEXT VALUE FOR release_order_number_seq")
                   .Metadata.SetAfterSaveBehavior(PropertySaveBehavior.Ignore);
 
             entity.HasOne(r => r.ManufacturingOrder).WithMany(o => o.ReleaseOrders)
                   .HasForeignKey(r => r.ManufacturingOrderId).OnDelete(DeleteBehavior.Restrict);
+
+            entity.HasOne(r => r.FillingOrder).WithMany(o => o.ReleaseOrders)
+                  .HasForeignKey(r => r.FillingOrderId).OnDelete(DeleteBehavior.Restrict);
 
             entity.HasOne(r => r.TransferOrder).WithOne()
                   .HasForeignKey<ReleaseOrder>(r => r.TransferOrderId)
@@ -1035,6 +1072,9 @@ public class AppDbContext : IdentityDbContext<AppUser>
                   .IsUnique()
                   .HasFilter("[TransferOrderId] IS NOT NULL")
                   .HasDatabaseName("ix_release_orders_transfer_order");
+
+            entity.HasIndex(r => r.FillingOrderId)
+                  .HasDatabaseName("ix_release_orders_filling_order");
         });
         modelBuilder.Entity<ScrapOrder>(entity =>
         {
@@ -1156,13 +1196,152 @@ public class AppDbContext : IdentityDbContext<AppUser>
                   .HasForeignKey(o => o.FillingMaterialId).OnDelete(DeleteBehavior.Restrict);
 
             entity.HasMany(o => o.MaterialLines).WithOne(l => l.ManufacturingOrder)
-                  .HasForeignKey(l => l.ManufacturingOrderId).OnDelete(DeleteBehavior.Cascade);
+                .HasForeignKey(l => l.ManufacturingOrderId).OnDelete(DeleteBehavior.Cascade);
+            entity.HasOne(o => o.Protocol).WithMany()
+          .HasForeignKey(o => o.ProtocolId).OnDelete(DeleteBehavior.Restrict);
         });
 
         modelBuilder.Entity<ManufacturingOrderMaterialLine>(entity =>
         {
             entity.HasOne(l => l.Material).WithMany()
                   .HasForeignKey(l => l.MaterialId).OnDelete(DeleteBehavior.Restrict);
+        });
+        // ------- manufacturing step reports -------
+
+        modelBuilder.Entity<ColdPressReport>(entity =>
+        {
+            entity.HasOne(r => r.ManufacturingOrder).WithOne(o => o.ColdPressReport)
+                  .HasForeignKey<ColdPressReport>(r => r.ManufacturingOrderId)
+                  .OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne(r => r.Worker).WithMany()
+                  .HasForeignKey(r => r.WorkerId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne(r => r.ManufacturingSample).WithMany()
+                  .HasForeignKey(r => r.ManufacturingSampleId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne(r => r.SedimentarySample).WithMany()
+                  .HasForeignKey(r => r.SedimentarySampleId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasIndex(r => r.ManufacturingOrderId).IsUnique()
+                  .HasDatabaseName("ix_cold_press_reports_mo");
+        });
+
+        modelBuilder.Entity<PressReport>(entity =>
+        {
+            entity.HasOne(r => r.ManufacturingOrder).WithOne(o => o.PressReport)
+                  .HasForeignKey<PressReport>(r => r.ManufacturingOrderId)
+                  .OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne(r => r.Worker).WithMany()
+                  .HasForeignKey(r => r.WorkerId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne(r => r.ManufacturingSample).WithMany()
+                  .HasForeignKey(r => r.ManufacturingSampleId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne(r => r.SedimentarySample).WithMany()
+                  .HasForeignKey(r => r.SedimentarySampleId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasIndex(r => r.ManufacturingOrderId).IsUnique()
+                  .HasDatabaseName("ix_press_reports_mo");
+        });
+
+        modelBuilder.Entity<LayeringReport>(entity =>
+        {
+            entity.HasOne(r => r.ManufacturingOrder).WithOne(o => o.LayeringReport)
+                  .HasForeignKey<LayeringReport>(r => r.ManufacturingOrderId)
+                  .OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne(r => r.Worker).WithMany()
+                  .HasForeignKey(r => r.WorkerId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasIndex(r => r.ManufacturingOrderId).IsUnique()
+                  .HasDatabaseName("ix_layering_reports_mo");
+        });
+
+        modelBuilder.Entity<FilteringReport>(entity =>
+        {
+            entity.HasOne(r => r.ManufacturingOrder).WithOne(o => o.FilteringReport)
+                  .HasForeignKey<FilteringReport>(r => r.ManufacturingOrderId)
+                  .OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne(r => r.Worker).WithMany()
+                  .HasForeignKey(r => r.WorkerId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne(r => r.ManufacturingSample).WithMany()
+                  .HasForeignKey(r => r.ManufacturingSampleId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasIndex(r => r.ManufacturingOrderId).IsUnique()
+                  .HasDatabaseName("ix_filtering_reports_mo");
+        });
+        modelBuilder.Entity<FillingReport>(entity =>
+        {
+            entity.HasOne(r => r.ManufacturingOrder).WithOne(o => o.FillingReport)
+                  .HasForeignKey<FillingReport>(r => r.ManufacturingOrderId)
+                  .OnDelete(DeleteBehavior.Cascade);
+            entity.HasOne(r => r.Worker).WithMany()
+                  .HasForeignKey(r => r.WorkerId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<FillingReportLine>(entity =>
+        {
+            entity.HasOne(l => l.FillingReport).WithMany(r => r.Lines)
+                  .HasForeignKey(l => l.FillingReportId).OnDelete(DeleteBehavior.Cascade);
+            entity.HasOne(l => l.FillingMaterialUom).WithMany()
+                  .HasForeignKey(l => l.FillingMaterialUomId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne(l => l.ProductUom).WithMany()
+                  .HasForeignKey(l => l.ProductUomId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<GrindingReport>(entity =>
+        {
+            entity.HasOne(r => r.ManufacturingOrder).WithOne(o => o.GrindingReport)
+                  .HasForeignKey<GrindingReport>(r => r.ManufacturingOrderId)
+                  .OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne(r => r.Worker).WithMany()
+                  .HasForeignKey(r => r.WorkerId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne(r => r.ManufacturingSample).WithMany()
+                  .HasForeignKey(r => r.ManufacturingSampleId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasIndex(r => r.ManufacturingOrderId).IsUnique()
+                  .HasDatabaseName("ix_grinding_reports_mo");
+        });
+        modelBuilder.Entity<CompressingReport>(entity =>
+        {
+            entity.HasOne(r => r.ManufacturingOrder).WithOne(o => o.CompressingReport)
+                  .HasForeignKey<CompressingReport>(r => r.ManufacturingOrderId)
+                  .OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne(r => r.Worker).WithMany()
+                  .HasForeignKey(r => r.WorkerId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne(r => r.ManufacturingSample).WithMany()
+                  .HasForeignKey(r => r.ManufacturingSampleId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasIndex(r => r.ManufacturingOrderId).IsUnique()
+                  .HasDatabaseName("ix_compressing_reports_mo");
+        });
+        modelBuilder.Entity<FillingOrder>(entity =>
+        {
+            entity.Property(o => o.Number)
+                  .HasDefaultValueSql("NEXT VALUE FOR filling_order_number_seq")
+                  .Metadata.SetAfterSaveBehavior(PropertySaveBehavior.Ignore);
+
+            entity.HasOne(o => o.SellableProduct).WithMany()
+                  .HasForeignKey(o => o.SellableProductId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne(o => o.FillingMaterial).WithMany()
+                  .HasForeignKey(o => o.FillingMaterialId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<FillingOrderAdditionalMaterial>(entity =>
+        {
+            entity.HasOne(a => a.FillingOrder).WithMany(o => o.AdditionalMaterials)
+                  .HasForeignKey(a => a.FillingOrderId).OnDelete(DeleteBehavior.Cascade);
+            entity.HasOne(a => a.Material).WithMany()
+                  .HasForeignKey(a => a.MaterialId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<FillingOrderFill>(entity =>
+        {
+            entity.HasOne(f => f.FillingOrder).WithMany(o => o.Fills)
+                  .HasForeignKey(f => f.FillingOrderId).OnDelete(DeleteBehavior.Cascade);
+            entity.HasOne(f => f.BigUom).WithMany()
+                  .HasForeignKey(f => f.BigUomId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne(f => f.FillingMaterialUom).WithMany()
+                  .HasForeignKey(f => f.FillingMaterialUomId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne(f => f.OutputUom).WithMany()
+                  .HasForeignKey(f => f.OutputUomId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<FillingOrderScrap>(entity =>
+        {
+            entity.HasOne(s => s.FillingOrder).WithMany(o => o.Scraps)
+                  .HasForeignKey(s => s.FillingOrderId).OnDelete(DeleteBehavior.Cascade);
+            entity.HasOne(s => s.FillingMaterialUom).WithMany()
+                  .HasForeignKey(s => s.FillingMaterialUomId).OnDelete(DeleteBehavior.Restrict);
         });
     }
 

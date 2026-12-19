@@ -12,6 +12,8 @@ namespace neotonic.DTOs.Updates
         [MaxLength(50)] public string? LotCode { get; set; }
         [Range(1, int.MaxValue)] public int? ProtocolId { get; set; }
         public string? Notes { get; set; }
+        [Range(1, int.MaxValue)] public int? ImpurityMaterialId { get; set; }
+        [Range(1, int.MaxValue)] public int? SedimentaryMaterialId { get; set; }
 
         [Range(1, int.MaxValue)] public int? CategoryId { get; set; }
         public bool? IsSerialized { get; set; }

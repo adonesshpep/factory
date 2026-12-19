@@ -14,6 +14,8 @@ namespace neotonic.DTOs.Creates
 
         [Required, Range(1, int.MaxValue)]
         public int ProductId { get; set; }
+        [Range(1, int.MaxValue)]
+        public int? ProtocolId { get; set; }
 
         [Required, Range(typeof(decimal), "0.001", "999999999999999")]
         public decimal QuantityToManufacture { get; set; }

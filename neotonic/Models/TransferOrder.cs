@@ -32,11 +32,18 @@ namespace neotonic.Models
         [ForeignKey(nameof(ToLocationId))]
         public Location ToLocation { get; set; } = null!;
 
-        // One material per transfer order. Every line's box must be of this material.
-        public int MaterialId { get; set; }
+        [Column("kind")]
+        public UOMKinds Kind { get; set; } = UOMKinds.Material;
+
+        public int? MaterialId { get; set; }
 
         [ForeignKey(nameof(MaterialId))]
-        public Material Material { get; set; } = null!;
+        public Material? Material { get; set; }
+
+        public int? ProductId { get; set; }
+
+        [ForeignKey(nameof(ProductId))]
+        public Product? Product { get; set; }
 
         // The requested amount. A target only: lines are not forced to add up to it.
         [Column("quantity", TypeName = "decimal(18,3)")]

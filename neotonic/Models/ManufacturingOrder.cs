@@ -27,6 +27,10 @@ namespace neotonic.Models
 
         [ForeignKey(nameof(ProductId))]
         public Product Product { get; set; } = null!;
+        public int? ProtocolId { get; set; }
+
+        [ForeignKey(nameof(ProtocolId))]
+        public Protocol? Protocol { get; set; }
 
         [Required, MaxLength(100)]
         [Column("lot")]
@@ -45,13 +49,19 @@ namespace neotonic.Models
 
         [Column("status")]
         public ManufacturingOrderStatuses Status { get; set; } = ManufacturingOrderStatuses.New;
-
+        public FillingReport? FillingReport { get; set; }
         [MaxLength(1000)]
         [Column("notes")]
         public string? Notes { get; set; }
 
         [Column("is_active")]
         public bool IsActive { get; set; } = true;
+        public ColdPressReport? ColdPressReport { get; set; }
+        public PressReport? PressReport { get; set; }
+        public LayeringReport? LayeringReport { get; set; }
+        public FilteringReport? FilteringReport { get; set; }
+        public GrindingReport? GrindingReport { get; set; }
+        public CompressingReport? CompressingReport { get; set; }
         public ICollection<ReleaseOrder> ReleaseOrders { get; set; } = new List<ReleaseOrder>();
         public ICollection<ManufacturingOrderMaterialLine> MaterialLines { get; set; } = new List<ManufacturingOrderMaterialLine>();
     }

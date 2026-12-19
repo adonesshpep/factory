@@ -17,13 +17,15 @@ namespace neotonic.DTOs.Responses
 
         public int? ContractReviewId { get; set; }
         public string? ContractReviewNumber { get; set; }
+        public int? ManufacturingOrderId { get; set; }
+        public long? ManufacturingOrderNumber { get; set; }
 
         // Material (derived: supplier -> ContractReview.RFQ.Material,
         //                    delivery -> Uom.Material)
-        public int MaterialId { get; set; }
-        public string MaterialNumber { get; set; } = string.Empty;
-        public string MaterialNameEn { get; set; } = string.Empty;
-        public string MaterialNameAr { get; set; } = string.Empty;
+        public int? MaterialId { get; set; }
+        public string? MaterialNumber { get; set; } = string.Empty;
+        public string? MaterialNameEn { get; set; } = string.Empty;
+        public string? MaterialNameAr { get; set; } = string.Empty;
 
         // Delivery-sample box (only set for delivery samples)
         public int? UomId { get; set; }

@@ -19,10 +19,15 @@ namespace neotonic.Models
         [Column("order_date")]
         public DateTime OrderDate { get; set; } = DateTime.UtcNow;
 
-        public int ManufacturingOrderId { get; set; }
+        public int? ManufacturingOrderId { get; set; }
 
         [ForeignKey(nameof(ManufacturingOrderId))]
-        public ManufacturingOrder ManufacturingOrder { get; set; } = null!;
+        public ManufacturingOrder? ManufacturingOrder { get; set; }
+
+        public int? FillingOrderId { get; set; }
+
+        [ForeignKey(nameof(FillingOrderId))]
+        public FillingOrder? FillingOrder { get; set; }
 
         [MaxLength(1000)]
         [Column("notes")]
