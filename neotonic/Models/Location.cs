@@ -84,6 +84,7 @@ namespace neotonic.Models
         public const int Scrap = 902;
         public const int SupplierReturns = 903;
         public const int ProductionFloor = 904;
+        public const int Sold = 905;
         public const int VirtualWashing = 911;
         public const int VirtualPurification = 912;
         public const int VirtualSterilization = 913;
@@ -96,5 +97,6 @@ namespace neotonic.Models
         public const int VirtualFilling = 925;
         public const int VirtualGrinding = 926;
         public const int VirtualCompressing = 927;
+        
     }
 }

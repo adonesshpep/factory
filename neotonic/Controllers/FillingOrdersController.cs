@@ -1,0 +1,1056 @@
+﻿using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.Data.SqlClient;
+using Microsoft.EntityFrameworkCore;
+using neotonic.DTOs;
+using neotonic.DTOs.Creates;
+using neotonic.DTOs.Responses;
+using neotonic.DTOs.Updates;
+using neotonic.Helpers;
+using neotonic.Models;
+using neotonic.Services;
+
+namespace neotonic.Controllers
+{
+    [Route("api/fillingorders")]
+    [ApiController]
+    [Authorize(Policy = "ActiveUser")]
+    public class FillingOrdersController : ControllerBase
+    {
+        private readonly AppDbContext _context;
+        private readonly IAuditLogService _audit;
+        private readonly ITransferOrderService _transfer;
+
+        public FillingOrdersController(AppDbContext context, IAuditLogService audit, ITransferOrderService transfer)
+        {
+            _context = context;
+            _audit = audit;
+            _transfer = transfer;
+        }
+
+        private string CurrentUserId() =>
+            User.FindFirst(System.IdentityModel.Tokens.Jwt.JwtRegisteredClaimNames.Sub)?.Value ?? "unknown";
+
+        // ============================================================
+        // CREATE
+        // ============================================================
+        [HttpPost("create")]
+        public async Task<IActionResult> Create(CreateFillingOrderDto dto)
+        {
+            var sellable = await _context.Products
+                .FirstOrDefaultAsync(p => p.Id == dto.SellableProductId && p.IsActive);
+            if (sellable is null)
+                return BadRequest(new { message = "Sellable product does not exist or is inactive" });
+            if (sellable.Kind != ProductKinds.Sellable)
+                return BadRequest(new { message = "Selected product is not of kind Sellable" });
+            if (sellable.Weight is null || sellable.Weight <= 0)
+                return BadRequest(new { message = "Sellable product has no weight configured" });
+            if (sellable.SourceProductId is null)
+                return BadRequest(new { message = "Sellable product has no source (storage) product" });
+
+            var filling = await _context.Materials
+                .Include(m => m.MaterialType)
+                .FirstOrDefaultAsync(m => m.Id == dto.FillingMaterialId && m.IsActive);
+            if (filling is null)
+                return BadRequest(new { message = "Filling material does not exist or is inactive" });
+            if (!filling.MaterialType.NameEn.Contains("filling", StringComparison.OrdinalIgnoreCase)
+                && !filling.MaterialType.NameAr.Contains("تعبئة", StringComparison.Ordinal))
+                return BadRequest(new { message = "Selected material is not of material type 'filling'" });
+
+            var departmentName = dto.DepartmentName?.Trim();
+            if (string.IsNullOrWhiteSpace(departmentName))
+                return BadRequest(new { message = "Department name is required" });
+
+            // ---- Big UOMs ----
+            var bigIds = dto.BigUomIds.Distinct().ToList();
+            if (bigIds.Count != dto.BigUomIds.Count)
+                return BadRequest(new { message = "Duplicate big UOM in selection" });
+
+            var bigUoms = await _context.UOMs.Where(u => bigIds.Contains(u.Id)).ToListAsync();
+            if (bigUoms.Count != bigIds.Count)
+                return BadRequest(new { message = "One or more big UOMs do not exist" });
+
+            var badBig = bigUoms.Where(u =>
+                u.Kind != UOMKinds.Product
+                || u.ProductId != sellable.SourceProductId
+                || u.LocationId != LocationIds.ProductsProducedAccepted
+                || u.Quantity <= 0).ToList();
+            if (badBig.Count > 0)
+                return BadRequest(new
+                {
+                    message = "Some big UOMs are invalid (wrong kind/product/location or zero quantity)",
+                    badUomIds = badBig.Select(b => b.Id).ToList()
+                });
+
+            // ---- Filling-material UOMs ----
+            var fillIds = dto.FillingMaterialUomIds.Distinct().ToList();
+            if (fillIds.Count != dto.FillingMaterialUomIds.Count)
+                return BadRequest(new { message = "Duplicate filling-material UOM in selection" });
+
+            var fillUoms = await _context.UOMs.Where(u => fillIds.Contains(u.Id)).ToListAsync();
+            if (fillUoms.Count != fillIds.Count)
+                return BadRequest(new { message = "One or more filling-material UOMs do not exist" });
+
+            var badFill = fillUoms.Where(u =>
+                u.Kind != UOMKinds.Material
+                || u.MaterialId != filling.Id
+                || u.LocationId != LocationIds.FillingAccepted
+                || u.Quantity <= 0).ToList();
+            if (badFill.Count > 0)
+                return BadRequest(new
+                {
+                    message = "Some filling-material UOMs are invalid (wrong kind/material/location or zero quantity)",
+                    badUomIds = badFill.Select(b => b.Id).ToList()
+                });
+
+            var fillUnitsSum = fillUoms.Sum(u => u.Quantity);
+            //there used to be a check here , dude this code is never ending i will leave this comment for the aliens after 1000 year to see what we were dealing with
+            // ---- Additional materials ----
+            List<int> additional = (dto.AdditionalMaterialIds ?? new List<int>()).Distinct().ToList();
+            if (additional.Count > 0)
+            {
+                var addMaterials = await _context.Materials
+                    .Include(m => m.MaterialType)
+                    .Where(m => additional.Contains(m.Id) && m.IsActive)
+                    .ToListAsync();
+                if (addMaterials.Count != additional.Count)
+                    return BadRequest(new { message = "One or more additional materials do not exist or are inactive" });
+                var notFilling = addMaterials.Where(m =>
+                    !m.MaterialType.NameEn.Contains("filling", StringComparison.OrdinalIgnoreCase)
+                    && !m.MaterialType.NameAr.Contains("تعبئة", StringComparison.Ordinal)).ToList();
+                if (notFilling.Count > 0)
+                    return BadRequest(new { message = "One or more additional materials are not of material type 'filling'" });
+            }
+
+            await using var tx = await _context.Database.BeginTransactionAsync();
+            try
+            {
+                var order = new FillingOrder
+                {
+                    OrderDate = dto.OrderDate ?? DateTime.UtcNow,
+                    DepartmentName = departmentName,
+                    SellableProductId = sellable.Id,
+                    FillingMaterialId = filling.Id,
+                    FillingMaterialUnits = dto.FillingMaterialUnits,
+                    Split = dto.Split,
+                    Status = FillingOrderStatuses.New,
+                    Notes = string.IsNullOrWhiteSpace(dto.Notes) ? null : dto.Notes.Trim(),
+                    AdditionalMaterials = additional.Select(mid => new FillingOrderAdditionalMaterial
+                    {
+                        MaterialId = mid
+                    }).ToList()
+                };
+                if (dto.Number.HasValue) order.Number = dto.Number.Value;
+
+                _context.FillingOrders.Add(order);
+                await _context.SaveChangesAsync();
+
+                // Product RO (Big UOMs)
+                var productTransfer = await _transfer.CreateAsync(
+                    LocationIds.ProductsProducedAccepted,
+                    LocationIds.VirtualFilling,
+                    UOMKinds.Product, null, sellable.SourceProductId,
+                    bigUoms.Sum(b => b.Quantity),
+                    allowOffFlowDestination: true);
+                await _transfer.SetLinesAsync(productTransfer.Id,
+                    bigUoms.Select(b => (b.Id, b.Quantity)));
+
+                _context.ReleaseOrders.Add(new ReleaseOrder
+                {
+                    FillingOrderId = order.Id,
+                    TransferOrderId = productTransfer.Id
+                });
+
+                // Filling-material RO
+                var fillingTransfer = await _transfer.CreateAsync(
+                    LocationIds.FillingAccepted,
+                    LocationIds.VirtualFilling,
+                    UOMKinds.Material, filling.Id, null,
+                    fillUnitsSum,
+                    allowOffFlowDestination: true);
+                await _transfer.SetLinesAsync(fillingTransfer.Id,
+                    fillUoms.Select(u => (u.Id, u.Quantity)));
+
+                _context.ReleaseOrders.Add(new ReleaseOrder
+                {
+                    FillingOrderId = order.Id,
+                    TransferOrderId = fillingTransfer.Id
+                });
+
+                await _context.SaveChangesAsync();
+                await tx.CommitAsync();
+
+                await _audit.LogAsync(User, "CreateFillingOrder",
+                    $"Created filling order '{order.Number}' for '{sellable.ProductNumber}' (Id: {order.Id})",
+                    HttpContext.Connection.RemoteIpAddress?.ToString());
+
+                return Ok(await ToResponseDto(order.Id));
+            }
+            catch (DbUpdateException ex) when (ex.InnerException is SqlException sqlEx && sqlEx.Number is 2601 or 2627)
+            {
+                await tx.RollbackAsync();
+                return Conflict(new { message = "A filling order with this number already exists" });
+            }
+            catch (InvalidOperationException ex)
+            {
+                await tx.RollbackAsync();
+                return BadRequest(new { message = ex.Message });
+            }
+            catch
+            {
+                await tx.RollbackAsync();
+                throw;
+            }
+        }
+
+        // ============================================================
+        // MARK DONE
+        // ============================================================
+        [HttpPut("{id}/done")]
+        public async Task<IActionResult> MarkDone(int id)
+        {
+            var order = await _context.FillingOrders
+                .Include(o => o.ReleaseOrders).ThenInclude(r => r.TransferOrder)
+                .FirstOrDefaultAsync(o => o.Id == id);
+            if (order is null) return NotFound(new { message = "Filling order not found" });
+            if (order.Status != FillingOrderStatuses.New)
+                return Conflict(new { message = "Only New filling orders can be marked as Done" });
+            if (order.ReleaseOrders.Count == 0)
+                return Conflict(new { message = "Filling order has no release orders" });
+
+            await using var tx = await _context.Database.BeginTransactionAsync();
+            try
+            {
+                foreach (var ro in order.ReleaseOrders)
+                {
+                    if (ro.TransferOrderId is null)
+                        throw new InvalidOperationException($"Release order {ro.Number} has no transfer order");
+                    await _transfer.MarkDoneAsync(ro.TransferOrderId.Value);
+                }
+                order.Status = FillingOrderStatuses.Done;
+                await _context.SaveChangesAsync();
+                await tx.CommitAsync();
+
+                await _audit.LogAsync(User, "MarkFillingOrderDone",
+                    $"Marked filling order '{order.Number}' Done (Id: {order.Id})",
+                    HttpContext.Connection.RemoteIpAddress?.ToString());
+
+                return Ok(await ToResponseDto(order.Id));
+            }
+            catch (InvalidOperationException ex) { await tx.RollbackAsync(); return BadRequest(new { message = ex.Message }); }
+            catch { await tx.RollbackAsync(); throw; }
+        }
+
+        // ============================================================
+        // START
+        // ============================================================
+        [HttpPut("{id}/start")]
+        public async Task<IActionResult> Start(int id)
+        {
+            var order = await _context.FillingOrders
+                .Include(o => o.ReleaseOrders).ThenInclude(r => r.TransferOrder)
+                .FirstOrDefaultAsync(o => o.Id == id);
+            if (order is null) return NotFound(new { message = "Filling order not found" });
+            if (order.Status != FillingOrderStatuses.Done)
+                return Conflict(new { message = "Only Done filling orders can be started" });
+
+            var notFinished = order.ReleaseOrders
+                .Where(r => r.TransferOrder is null || r.TransferOrder.Status != TransferOrderStatuses.Executed)
+                .Select(r => r.Number)
+                .ToList();
+            if (notFinished.Count > 0)
+                return Conflict(new
+                {
+                    message = $"Cannot start: {notFinished.Count} release order(s) not yet finished",
+                    releaseOrdersNotFinished = notFinished
+                });
+
+            order.Status = FillingOrderStatuses.InProgress;
+            await _context.SaveChangesAsync();
+
+            await _audit.LogAsync(User, "StartFillingOrder",
+                $"Started filling order '{order.Number}' (Id: {order.Id})",
+                HttpContext.Connection.RemoteIpAddress?.ToString());
+
+            return Ok(await ToResponseDto(order.Id));
+        }
+
+        // ============================================================
+        // FILL (one pack)
+        // ============================================================
+        [HttpPost("{id}/fill")]
+        public async Task<IActionResult> Fill(int id, FillFillingOrderDto dto)
+        {
+            var order = await _context.FillingOrders
+                .Include(o => o.SellableProduct)
+                .Include(o => o.AdditionalMaterials)
+                .FirstOrDefaultAsync(o => o.Id == id);
+            if (order is null) return NotFound(new { message = "Filling order not found" });
+            if (order.Status != FillingOrderStatuses.InProgress)
+                return Conflict(new { message = "Fill is only available while the order is InProgress" });
+
+            var bigUom = await _context.UOMs.FirstOrDefaultAsync(u => u.Id == dto.BigUomId);
+            if (bigUom is null) return BadRequest(new { message = "Big UOM not found" });
+            if (bigUom.Kind != UOMKinds.Product || bigUom.ProductId != order.SellableProduct.SourceProductId)
+                return BadRequest(new { message = "UOM is not a big product UOM for this order's source product" });
+            if (bigUom.LocationId != LocationIds.VirtualFilling)
+                return BadRequest(new { message = "Big UOM is not at Virtual Filling" });
+
+            var fillUom = await _context.UOMs.FirstOrDefaultAsync(u => u.Id == dto.FillingMaterialUomId);
+            if (fillUom is null) return BadRequest(new { message = "Filling-material UOM not found" });
+            if (fillUom.Kind != UOMKinds.Material)
+                return BadRequest(new { message = "Filling-material UOM is not a material box" });
+            if (fillUom.LocationId != LocationIds.VirtualFilling)
+                return BadRequest(new { message = "Filling-material UOM is not at Virtual Filling" });
+
+            var allowedMaterialIds = new HashSet<int> { order.FillingMaterialId };
+            foreach (var am in order.AdditionalMaterials) allowedMaterialIds.Add(am.MaterialId);
+            if (!fillUom.MaterialId.HasValue || !allowedMaterialIds.Contains(fillUom.MaterialId.Value))
+                return BadRequest(new { message = "Filling-material UOM's material is not allowed on this order" });
+
+            var weightPerFill = order.Split * order.SellableProduct.Weight!.Value;
+            if (bigUom.Quantity < weightPerFill)
+                return Conflict(new { message = $"Big UOM has only {bigUom.Quantity}, need {weightPerFill}" });
+            if (fillUom.Quantity < order.Split)
+                return Conflict(new { message = $"Filling-material UOM has only {fillUom.Quantity}, need {order.Split}" });
+
+            await using var tx = await _context.Database.BeginTransactionAsync();
+            try
+            {
+                bigUom.Quantity -= weightPerFill;
+                fillUom.Quantity -= order.Split;
+
+                var fill = new FillingOrderFill
+                {
+                    FillingOrderId = order.Id,
+                    BigUomId = bigUom.Id,
+                    FillingMaterialUomId = fillUom.Id,
+                    WeightConsumed = weightPerFill,
+                    UnitsInPack = order.Split,
+                    UserId = CurrentUserId(),
+                    CreatedAt = DateTime.UtcNow
+                };
+                _context.FillingOrderFills.Add(fill);
+                await _context.SaveChangesAsync();
+                await tx.CommitAsync();
+
+                await _audit.LogAsync(User, "FillFillingOrder",
+                    $"Filled 1 pack (Split {order.Split}) for filling order '{order.Number}' from big {bigUom.Barcode} + filling {fillUom.Barcode}",
+                    HttpContext.Connection.RemoteIpAddress?.ToString());
+
+                return Ok(new
+                {
+                    fillId = fill.Id,
+                    bigUomRemaining = bigUom.Quantity,
+                    fillingMaterialUomRemaining = fillUom.Quantity
+                });
+            }
+            catch { await tx.RollbackAsync(); throw; }
+        }
+
+        // ============================================================
+        // GET FILLING (bring in more filling material)
+        // ============================================================
+        [HttpPost("{id}/get-filling")]
+        public async Task<IActionResult> GetFilling(int id, GetFillingDto dto)
+        {
+            var order = await _context.FillingOrders
+                .Include(o => o.AdditionalMaterials)
+                .FirstOrDefaultAsync(o => o.Id == id);
+            if (order is null) return NotFound(new { message = "Filling order not found" });
+            if (order.Status != FillingOrderStatuses.InProgress)
+                return Conflict(new { message = "Get-Filling is only available while the order is InProgress" });
+
+            var allowedMaterialIds = new HashSet<int> { order.FillingMaterialId };
+            foreach (var am in order.AdditionalMaterials) allowedMaterialIds.Add(am.MaterialId);
+            if (!allowedMaterialIds.Contains(dto.FillingMaterialId))
+                return BadRequest(new { message = "This material is not on the order's allowed filling-material list" });
+
+            var material = await _context.Materials.FindAsync(dto.FillingMaterialId);
+            if (material is null || !material.IsActive)
+                return BadRequest(new { message = "Filling material does not exist or is inactive" });
+
+            var uomIds = dto.Lines.Select(l => l.UomId).ToList();
+            if (uomIds.Distinct().Count() != uomIds.Count)
+                return BadRequest(new { message = "Duplicate UOM in lines" });
+
+            foreach (var line in dto.Lines)
+            {
+                var box = await _context.UOMs.FirstOrDefaultAsync(u => u.Id == line.UomId);
+                if (box is null) return BadRequest(new { message = $"Box {line.UomId} does not exist" });
+                if (box.Kind != UOMKinds.Material || box.MaterialId != material.Id)
+                    return BadRequest(new { message = $"Box {box.Barcode} is not of the requested material" });
+                if (box.LocationId != LocationIds.FillingAccepted)
+                    return BadRequest(new { message = $"Box {box.Barcode} is not in Filling Accepted" });
+                if (line.Quantity > box.Quantity)
+                    return BadRequest(new { message = $"Box {box.Barcode} has only {box.Quantity} available" });
+            }
+
+            await using var tx = await _context.Database.BeginTransactionAsync();
+            try
+            {
+                var transfer = await _transfer.CreateAsync(
+                    LocationIds.FillingAccepted,
+                    LocationIds.VirtualFilling,
+                    UOMKinds.Material, material.Id, null,
+                    dto.Lines.Sum(l => l.Quantity),
+                    allowOffFlowDestination: true);
+                await _transfer.SetLinesAsync(transfer.Id, dto.Lines.Select(l => (l.UomId, l.Quantity)));
+                await _transfer.MarkDoneAsync(transfer.Id);
+
+                var release = new ReleaseOrder
+                {
+                    FillingOrderId = order.Id,
+                    TransferOrderId = transfer.Id,
+                    Notes = "Additional filling material requested during fill"
+                };
+                _context.ReleaseOrders.Add(release);
+                await _context.SaveChangesAsync();
+
+                await _transfer.FinishAsync(transfer.Id, dto.Lines.Select(l => l.UomId));
+                await _context.SaveChangesAsync();
+                await tx.CommitAsync();
+
+                await _audit.LogAsync(User, "GetFillingForFillingOrder",
+                    $"Brought in more filling material '{material.MaterialNumber}' for FO '{order.Number}' (ReleaseOrder: {release.Number})",
+                    HttpContext.Connection.RemoteIpAddress?.ToString());
+
+                return Ok(new { releaseOrderId = release.Id, transferOrderId = transfer.Id });
+            }
+            catch (InvalidOperationException ex) { await tx.RollbackAsync(); return BadRequest(new { message = ex.Message }); }
+            catch { await tx.RollbackAsync(); throw; }
+        }
+
+        // ============================================================
+        // SCRAP FILLING
+        // ============================================================
+        [HttpPost("{id}/scrap-filling")]
+        public async Task<IActionResult> ScrapFilling(int id, ScrapFillingDto dto)
+        {
+            var order = await _context.FillingOrders
+                .Include(o => o.AdditionalMaterials)
+                .FirstOrDefaultAsync(o => o.Id == id);
+            if (order is null) return NotFound(new { message = "Filling order not found" });
+            if (order.Status != FillingOrderStatuses.InProgress)
+                return Conflict(new { message = "Scrap is only available while the order is InProgress" });
+
+            var box = await _context.UOMs.FirstOrDefaultAsync(u => u.Id == dto.FillingMaterialUomId);
+            if (box is null) return BadRequest(new { message = "Filling-material UOM not found" });
+            if (box.Kind != UOMKinds.Material)
+                return BadRequest(new { message = "UOM is not a material box" });
+            if (box.LocationId != LocationIds.VirtualFilling)
+                return BadRequest(new { message = "UOM is not at Virtual Filling" });
+            if (dto.Units > box.Quantity)
+                return Conflict(new { message = $"UOM has only {box.Quantity} units" });
+
+            var allowedMaterialIds = new HashSet<int> { order.FillingMaterialId };
+            foreach (var am in order.AdditionalMaterials) allowedMaterialIds.Add(am.MaterialId);
+            if (!box.MaterialId.HasValue || !allowedMaterialIds.Contains(box.MaterialId.Value))
+                return BadRequest(new { message = "UOM's material is not on the order's allowed filling-material list" });
+
+            await using var tx = await _context.Database.BeginTransactionAsync();
+            try
+            {
+                // Split child to Scrap
+                var nextNumber = (await _context.UOMs.Select(u => (long?)u.Number).MaxAsync() ?? 0L) + 1;
+                var scrapChild = new UOM
+                {
+                    Barcode = nextNumber.ToString("D8"),
+                    Number = nextNumber,
+                    Kind = box.Kind,
+                    MaterialId = box.MaterialId,
+                    ProductId = box.ProductId,
+                    Lot = box.Lot,
+                    Quantity = dto.Units,
+                    LocationId = LocationIds.Scrap,
+                    ShelfId = null,
+                    ParentUomId = box.Id
+                };
+                _context.UOMs.Add(scrapChild);
+                await _context.SaveChangesAsync();
+
+                var fromLoc = box.LocationId;
+                var fromShelf = box.ShelfId;
+                box.Quantity -= dto.Units;
+
+                _context.StockMoves.Add(new StockMove
+                {
+                    UomId = scrapChild.Id,
+                    FromLocationId = fromLoc,
+                    ToLocationId = LocationIds.Scrap,
+                    FromShelfId = fromShelf,
+                    ToShelfId = null,
+                    Quantity = dto.Units,
+                    MoveType = StockMoveTypes.Split,
+                    SourceType = StockMoveSources.FillingOrder,
+                    SourceId = order.Id,
+                    Reason = string.IsNullOrWhiteSpace(dto.Reason) ? "Filling order scrap" : dto.Reason.Trim(),
+                    MoveDate = DateTime.UtcNow,
+                    UserId = CurrentUserId()
+                });
+
+                _context.FillingOrderScraps.Add(new FillingOrderScrap
+                {
+                    FillingOrderId = order.Id,
+                    FillingMaterialUomId = box.Id,
+                    Units = dto.Units,
+                    Reason = string.IsNullOrWhiteSpace(dto.Reason) ? null : dto.Reason.Trim(),
+                    UserId = CurrentUserId(),
+                    CreatedAt = DateTime.UtcNow
+                });
+
+                await _context.SaveChangesAsync();
+                await tx.CommitAsync();
+
+                await _audit.LogAsync(User, "ScrapFillingForFillingOrder",
+                    $"Scrapped {dto.Units} unit(s) from box {box.Barcode} on FO '{order.Number}'",
+                    HttpContext.Connection.RemoteIpAddress?.ToString());
+
+                return Ok(await ToResponseDto(order.Id));
+            }
+            catch { await tx.RollbackAsync(); throw; }
+        }
+
+        // ============================================================
+        // FINISH FILLING
+        // ============================================================
+        [HttpPut("{id}/finish-filling")]
+        public async Task<IActionResult> FinishFilling(int id)
+        {
+            var order = await _context.FillingOrders
+                .Include(o => o.SellableProduct)
+                .Include(o => o.ReleaseOrders).ThenInclude(r => r.TransferOrder)
+                .Include(o => o.Fills).ThenInclude(f => f.BigUom)   // ← add the .ThenInclude
+                .FirstOrDefaultAsync(o => o.Id == id);
+            if (order is null) return NotFound(new { message = "Filling order not found" });
+            if (order.Status != FillingOrderStatuses.InProgress)
+                return Conflict(new { message = "Finish requires the order to be InProgress" });
+            if (order.Fills.Count == 0)
+                return Conflict(new { message = "No fills recorded" });
+
+            await using var tx = await _context.Database.BeginTransactionAsync();
+            try
+            {
+                var userId = CurrentUserId();
+
+                // Create output UOMs (one per fill)
+                foreach (var fill in order.Fills)
+                {
+                    var nextNumber = (await _context.UOMs.Select(u => (long?)u.Number).MaxAsync() ?? 0L) + 1;
+                    var outputUom = new UOM
+                    {
+                        Barcode = nextNumber.ToString("D8"),
+                        Number = nextNumber,
+                        Kind = UOMKinds.Product,
+                        ProductId = order.SellableProductId,
+                        Quantity = fill.UnitsInPack,
+                        LocationId = LocationIds.ProductsReadyToSellQuarantine,
+                        ShelfId = null,
+                        ParentUomId = fill.BigUomId,
+                        Lot = fill.BigUom?.Lot                          // ← add
+                    };
+                    _context.UOMs.Add(outputUom);
+                    await _context.SaveChangesAsync();
+
+                    _context.StockMoves.Add(new StockMove
+                    {
+                        UomId = outputUom.Id,
+                        FromLocationId = LocationIds.ProductionFloor,
+                        ToLocationId = LocationIds.ProductsReadyToSellQuarantine,
+                        Quantity = outputUom.Quantity,
+                        MoveType = StockMoveTypes.Manual,
+                        SourceType = StockMoveSources.FillingOrder,
+                        SourceId = order.Id,
+                        Reason = "Filling order: pack created",
+                        MoveDate = DateTime.UtcNow,
+                        UserId = userId
+                    });
+
+                    fill.OutputUomId = outputUom.Id;
+                }
+
+                // Big UOMs: Qty=0 → Consumed, Qty>0 → back to ProductsProduced
+                var bigIds = order.ReleaseOrders
+                   .Where(r => r.TransferOrder != null && r.TransferOrder.Kind == UOMKinds.Product)
+                   .SelectMany(r => r.TransferOrder!.Lines.Select(l => l.UomId))
+                   .Distinct()
+                   .ToList();
+
+                foreach (var bigId in bigIds)
+                {
+                    var big = await _context.UOMs.FirstAsync(u => u.Id == bigId);
+                    var fromLoc = big.LocationId;
+                    var targetLoc = big.Quantity > 0
+      ? LocationIds.ProductsProducedAccepted      // was ProductsProducedQuarantine
+      : LocationIds.Consumed;
+                    big.LocationId = targetLoc;
+                    big.ShelfId = null;
+
+                    _context.StockMoves.Add(new StockMove
+                    {
+                        UomId = big.Id,
+                        FromLocationId = fromLoc,
+                        ToLocationId = targetLoc,
+                        Quantity = Math.Max(big.Quantity, 0.001m),
+                        MoveType = StockMoveTypes.Manual,
+                        SourceType = StockMoveSources.FillingOrder,
+                        SourceId = order.Id,
+                        Reason = big.Quantity > 0
+                            ? "Filling order: returned to ProductsProduced accepted"
+                            : "Filling order: big UOM consumed",
+                        MoveDate = DateTime.UtcNow,
+                        UserId = userId
+                    });
+                }
+
+                // Filling-material UOMs: Qty=0 → Consumed, Qty>0 → split child to FillingAccepted + parent Consumed
+                var fillUomIds = order.ReleaseOrders
+                    .Where(r => r.TransferOrder != null && r.TransferOrder.Kind == UOMKinds.Material)
+                    .SelectMany(r => r.TransferOrder!.Lines.Select(l => l.UomId))
+                    .Distinct()
+                    .ToList();
+
+                foreach (var uomId in fillUomIds)
+                {
+                    var uom = await _context.UOMs.FirstAsync(u => u.Id == uomId);
+                    var fromLoc = uom.LocationId;
+
+                    if (uom.Quantity > 0)
+                    {
+                        var nextNumber = (await _context.UOMs.Select(u => (long?)u.Number).MaxAsync() ?? 0L) + 1;
+                        var child = new UOM
+                        {
+                            Barcode = nextNumber.ToString("D8"),
+                            Number = nextNumber,
+                            Kind = UOMKinds.Material,
+                            MaterialId = uom.MaterialId,
+                            Quantity = uom.Quantity,
+                            LocationId = LocationIds.FillingAccepted,
+                            ShelfId = null,
+                            ParentUomId = uom.Id
+                        };
+                        _context.UOMs.Add(child);
+                        await _context.SaveChangesAsync();
+
+                        _context.StockMoves.Add(new StockMove
+                        {
+                            UomId = child.Id,
+                            FromLocationId = LocationIds.VirtualFilling,
+                            ToLocationId = LocationIds.FillingAccepted,
+                            Quantity = child.Quantity,
+                            MoveType = StockMoveTypes.Split,
+                            SourceType = StockMoveSources.FillingOrder,
+                            SourceId = order.Id,
+                            Reason = "Filling order: unused filling returned",
+                            MoveDate = DateTime.UtcNow,
+                            UserId = userId
+                        });
+
+                        uom.Quantity = 0;
+                    }
+
+                    uom.LocationId = LocationIds.Consumed;
+                    uom.ShelfId = null;
+
+                    _context.StockMoves.Add(new StockMove
+                    {
+                        UomId = uom.Id,
+                        FromLocationId = fromLoc,
+                        ToLocationId = LocationIds.Consumed,
+                        Quantity = 0.001m,
+                        MoveType = StockMoveTypes.Manual,
+                        SourceType = StockMoveSources.FillingOrder,
+                        SourceId = order.Id,
+                        Reason = "Filling order: filling material consumed",
+                        MoveDate = DateTime.UtcNow,
+                        UserId = userId
+                    });
+                }
+
+                order.Status = FillingOrderStatuses.Executed;
+                await _context.SaveChangesAsync();
+                await tx.CommitAsync();
+
+                await _audit.LogAsync(User, "FinishFillingOrder",
+                    $"Finished filling order '{order.Number}' (Id: {order.Id}, {order.Fills.Count} pack(s))",
+                    HttpContext.Connection.RemoteIpAddress?.ToString());
+
+                return Ok(await ToResponseDto(order.Id));
+            }
+            catch (InvalidOperationException ex) { await tx.RollbackAsync(); return BadRequest(new { message = ex.Message }); }
+            catch { await tx.RollbackAsync(); throw; }
+        }
+
+        // ============================================================
+        // REPORT
+        // ============================================================
+        [HttpGet("{id}/report")]
+        public async Task<IActionResult> Report(int id)
+        {
+            var order = await _context.FillingOrders
+                .Include(o => o.AdditionalMaterials).ThenInclude(a => a.Material)
+                .Include(o => o.Fills).ThenInclude(f => f.BigUom)
+                .Include(o => o.Fills).ThenInclude(f => f.FillingMaterialUom)
+                .Include(o => o.Scraps)
+                .Include(o => o.ReleaseOrders).ThenInclude(r => r.TransferOrder!)
+                    .ThenInclude(t => t.Lines)
+                .FirstOrDefaultAsync(o => o.Id == id);
+            if (order is null) return NotFound(new { message = "Filling order not found" });
+
+            var totalPacks = order.Fills.Count;
+            var totalUnits = order.Fills.Sum(f => f.UnitsInPack);
+            var totalWeight = order.Fills.Sum(f => f.WeightConsumed);
+
+            // Filling material usage per material
+            var usageByMaterial = order.Fills
+                .Where(f => f.FillingMaterialUom?.MaterialId != null)
+                .GroupBy(f => f.FillingMaterialUom!.MaterialId!.Value)
+                .Select(g => new
+                {
+                    MaterialId = g.Key,
+                    UnitsUsed = g.Sum(f => f.UnitsInPack)
+                }).ToList();
+
+            var materialIds = usageByMaterial.Select(u => u.MaterialId).ToList();
+            var materials = await _context.Materials
+                .Where(m => materialIds.Contains(m.Id))
+                .ToDictionaryAsync(m => m.Id);
+
+            var allowedIds = new HashSet<int> { order.FillingMaterialId };
+            foreach (var am in order.AdditionalMaterials) allowedIds.Add(am.MaterialId);
+
+            var fillingUsed = usageByMaterial.Select(u => new FillingMaterialUsageDto
+            {
+                MaterialId = u.MaterialId,
+                MaterialNumber = materials.TryGetValue(u.MaterialId, out var m) ? m.MaterialNumber : string.Empty,
+                MaterialNameEn = materials.TryGetValue(u.MaterialId, out var m2) ? m2.NameEn : string.Empty,
+                MaterialNameAr = materials.TryGetValue(u.MaterialId, out var m3) ? m3.NameAr : string.Empty,
+                UnitsUsed = u.UnitsUsed,
+                IsInitial = u.MaterialId == order.FillingMaterialId
+            }).ToList();
+
+            var scrappedTotal = order.Scraps.Sum(s => s.Units);
+
+            // Filling-material remaining at VirtualFilling (still usable if not finished)
+            var fillUomIds = order.ReleaseOrders
+               .Where(r => r.TransferOrder != null && r.TransferOrder.Kind == UOMKinds.Material)
+               .SelectMany(r => r.TransferOrder!.Lines.Select(l => l.UomId))
+               .Distinct()
+               .ToList();
+            var remainingFillUnits = fillUomIds.Count == 0
+                ? 0m
+                : await _context.UOMs
+                    .Where(u => fillUomIds.Contains(u.Id) && u.LocationId == LocationIds.VirtualFilling)
+                    .SumAsync(u => (decimal?)u.Quantity) ?? 0m;
+
+            // Big UOM usage
+            var bigUsage = order.Fills
+                .GroupBy(f => f.BigUomId)
+                .Select(g => new BigUomUsageDto
+                {
+                    UomId = g.Key,
+                    Barcode = g.First().BigUom?.Barcode ?? string.Empty,
+                    WeightConsumed = g.Sum(f => f.WeightConsumed),
+                    WeightRemaining = g.First().BigUom?.Quantity ?? 0m,
+                    PacksProduced = g.Count()
+                }).ToList();
+
+            return Ok(new FillingOrderReportDto
+            {
+                FillingOrderId = order.Id,
+                Number = order.Number,
+                TotalPacks = totalPacks,
+                TotalSmallUnits = totalUnits,
+                TotalWeightConsumed = totalWeight,
+                TotalFillingUnitsUsed = totalUnits,
+                TotalFillingUnitsRemaining = remainingFillUnits,
+                TotalFillingUnitsScrapped = scrappedTotal,
+                FillingMaterialsUsed = fillingUsed,
+                BigUomUsage = bigUsage
+            });
+        }
+
+        // ============================================================
+        // UPDATE / READ / DELETE / STATUS
+        // ============================================================
+        [HttpPut("update/{id}")]
+        public async Task<IActionResult> Update(int id, UpdateFillingOrderDto dto)
+        {
+            var order = await _context.FillingOrders
+                .Include(o => o.AdditionalMaterials)
+                .FirstOrDefaultAsync(o => o.Id == id);
+            if (order is null) return NotFound(new { message = "Filling order not found" });
+            if (order.Status != FillingOrderStatuses.New)
+                return Conflict(new { message = "Only New filling orders can be edited" });
+
+            if (dto.OrderDate.HasValue) order.OrderDate = dto.OrderDate.Value;
+            if (!string.IsNullOrWhiteSpace(dto.DepartmentName)) order.DepartmentName = dto.DepartmentName.Trim();
+            if (dto.Split.HasValue && dto.Split.Value >= 1) order.Split = dto.Split.Value;
+            if (dto.Notes != null) order.Notes = string.IsNullOrWhiteSpace(dto.Notes) ? null : dto.Notes.Trim();
+
+            if (dto.AdditionalMaterialIds is not null)
+            {
+                var ids = dto.AdditionalMaterialIds.Distinct().ToList();
+                if (ids.Count > 0)
+                {
+                    var mats = await _context.Materials
+                        .Include(m => m.MaterialType)
+                        .Where(m => ids.Contains(m.Id) && m.IsActive)
+                        .ToListAsync();
+                    if (mats.Count != ids.Count)
+                        return BadRequest(new { message = "One or more additional materials do not exist or are inactive" });
+                    var notFilling = mats.Where(m =>
+                        !m.MaterialType.NameEn.Contains("filling", StringComparison.OrdinalIgnoreCase)
+                        && !m.MaterialType.NameAr.Contains("تعبئة", StringComparison.Ordinal)).ToList();
+                    if (notFilling.Count > 0)
+                        return BadRequest(new { message = "Some additional materials are not filling-type" });
+                }
+                _context.FillingOrderAdditionalMaterials.RemoveRange(order.AdditionalMaterials);
+                _context.FillingOrderAdditionalMaterials.AddRange(ids.Select(mid => new FillingOrderAdditionalMaterial
+                {
+                    FillingOrderId = order.Id,
+                    MaterialId = mid
+                }));
+            }
+
+            await _context.SaveChangesAsync();
+
+            await _audit.LogAsync(User, "UpdateFillingOrder",
+                $"Updated filling order (Id: {order.Id})", HttpContext.Connection.RemoteIpAddress?.ToString());
+
+            return Ok(await ToResponseDto(order.Id));
+        }
+
+        [HttpGet("index")]
+        public async Task<IActionResult> Index(
+            [FromQuery] int page = 1,
+            [FromQuery] int pageSize = 20,
+            [FromQuery] FillingOrderStatuses? status = null,
+            [FromQuery] int? sellableProductId = null)
+        {
+            if (page < 1) page = 1;
+            if (pageSize < 1 || pageSize > 100) pageSize = 20;
+
+            var query = _context.FillingOrders
+                .Include(o => o.SellableProduct).ThenInclude(p => p.SourceProduct)
+                .Include(o => o.FillingMaterial)
+                .Include(o => o.AdditionalMaterials).ThenInclude(a => a.Material)
+                .Include(o => o.ReleaseOrders).ThenInclude(r => r.TransferOrder!).ThenInclude(t => t.FromLocation)
+                .Include(o => o.ReleaseOrders).ThenInclude(r => r.TransferOrder!).ThenInclude(t => t.ToLocation)
+                .Include(o => o.ReleaseOrders).ThenInclude(r => r.TransferOrder!).ThenInclude(t => t.Material)
+                .Include(o => o.ReleaseOrders).ThenInclude(r => r.TransferOrder!).ThenInclude(t => t.Product)
+                .Include(o => o.ReleaseOrders).ThenInclude(r => r.TransferOrder!).ThenInclude(t => t.Lines)
+                    .ThenInclude(l => l.Uom).ThenInclude(u => u.Location).ThenInclude(loc => loc.Inventory)
+                .Include(o => o.Fills).ThenInclude(f => f.BigUom)
+                .Include(o => o.Fills).ThenInclude(f => f.FillingMaterialUom)
+                .Include(o => o.Fills).ThenInclude(f => f.OutputUom)
+                .Include(o => o.Scraps)
+                .AsQueryable();
+
+            if (status.HasValue) query = query.Where(o => o.Status == status.Value);
+            if (sellableProductId.HasValue) query = query.Where(o => o.SellableProductId == sellableProductId.Value);
+
+            var ordered = query.OrderByDescending(o => o.OrderDate).ThenByDescending(o => o.Id);
+            var total = await ordered.CountAsync();
+            var orders = await ordered.Skip((page - 1) * pageSize).Take(pageSize).ToListAsync();
+
+            return Ok(new PagedResultDto<FillingOrderResponseDto>
+            {
+                Items = orders.Select(ToDto).ToList(),
+                TotalCount = total,
+                Page = page,
+                PageSize = pageSize
+            });
+        }
+
+        [HttpGet("{id}")]
+        public async Task<IActionResult> GetOne(int id)
+        {
+            var exists = await _context.FillingOrders.AnyAsync(o => o.Id == id);
+            if (!exists) return NotFound(new { message = "Filling order not found" });
+            return Ok(await ToResponseDto(id));
+        }
+
+        [Authorize(Roles = "Admin")]
+        [HttpPut("status/{id}")]
+        public async Task<IActionResult> ChangeStatus(int id, DTOs.ChangeStatusDto dto)
+        {
+            var order = await _context.FillingOrders.FindAsync(id);
+            if (order is null) return NotFound(new { message = "Filling order not found" });
+            order.IsActive = dto.IsActive;
+            await _context.SaveChangesAsync();
+            await _audit.LogAsync(User, dto.IsActive ? "ActivateFillingOrder" : "DeactivateFillingOrder",
+                $"{(dto.IsActive ? "Activated" : "Deactivated")} filling order '{order.Number}' (Id: {order.Id})",
+                HttpContext.Connection.RemoteIpAddress?.ToString());
+            return Ok(new { message = $"Filling order {(dto.IsActive ? "activated" : "deactivated")} successfully" });
+        }
+
+        [Authorize(Roles = "Admin")]
+        [HttpDelete("delete/{id}")]
+        public async Task<IActionResult> Delete(int id)
+        {
+            var order = await _context.FillingOrders
+                .Include(o => o.ReleaseOrders).ThenInclude(r => r.TransferOrder)
+                .FirstOrDefaultAsync(o => o.Id == id);
+            if (order is null) return NotFound(new { message = "Filling order not found" });
+            if (order.Status != FillingOrderStatuses.New)
+                return Conflict(new { message = "Only New filling orders can be deleted" });
+            if (order.ReleaseOrders.Any(r => r.TransferOrder is not null
+                                            && r.TransferOrder.Status != TransferOrderStatuses.New))
+                return Conflict(new { message = "Cannot delete: one or more release orders are already in use" });
+
+            await using var tx = await _context.Database.BeginTransactionAsync();
+            try
+            {
+                var transferIds = order.ReleaseOrders.Where(r => r.TransferOrderId.HasValue)
+                    .Select(r => r.TransferOrderId!.Value).ToList();
+                _context.ReleaseOrders.RemoveRange(order.ReleaseOrders);
+                if (transferIds.Count > 0)
+                {
+                    var transfers = await _context.TransferOrders.Where(t => transferIds.Contains(t.Id)).ToListAsync();
+                    _context.TransferOrders.RemoveRange(transfers);
+                }
+                _context.FillingOrders.Remove(order);
+                await _context.SaveChangesAsync();
+                await tx.CommitAsync();
+                await _audit.LogAsync(User, "DeleteFillingOrder",
+                    $"Deleted filling order '{order.Number}' (Id: {order.Id})",
+                    HttpContext.Connection.RemoteIpAddress?.ToString());
+                return Ok(new { message = "Filling order deleted successfully" });
+            }
+            catch (DbUpdateException) { await tx.RollbackAsync(); return Conflict(await _context.GetDeleteConflictsAsync(order)); }
+            catch { await tx.RollbackAsync(); throw; }
+        }
+
+        // ============================================================
+        // HELPERS
+        // ============================================================
+        private async Task<FillingOrderResponseDto> ToResponseDto(int id)
+        {
+            var order = await _context.FillingOrders
+                .Include(o => o.SellableProduct).ThenInclude(p => p.SourceProduct)
+                .Include(o => o.FillingMaterial)
+                .Include(o => o.AdditionalMaterials).ThenInclude(a => a.Material)
+                .Include(o => o.ReleaseOrders).ThenInclude(r => r.TransferOrder!).ThenInclude(t => t.FromLocation)
+                .Include(o => o.ReleaseOrders).ThenInclude(r => r.TransferOrder!).ThenInclude(t => t.ToLocation)
+                .Include(o => o.ReleaseOrders).ThenInclude(r => r.TransferOrder!).ThenInclude(t => t.Material)
+                .Include(o => o.ReleaseOrders).ThenInclude(r => r.TransferOrder!).ThenInclude(t => t.Product)
+                .Include(o => o.ReleaseOrders).ThenInclude(r => r.TransferOrder!).ThenInclude(t => t.Lines)
+                    .ThenInclude(l => l.Uom).ThenInclude(u => u.Location).ThenInclude(loc => loc.Inventory)
+                .Include(o => o.Fills).ThenInclude(f => f.BigUom)
+                .Include(o => o.Fills).ThenInclude(f => f.FillingMaterialUom)
+                .Include(o => o.Fills).ThenInclude(f => f.OutputUom)
+                .Include(o => o.Scraps).ThenInclude(s => s.FillingMaterialUom)
+                .FirstAsync(o => o.Id == id);
+            return ToDto(order);
+        }
+
+        private static FillingOrderResponseDto ToDto(FillingOrder o)
+        {
+            var (statusAr, statusEn) = o.Status.GetBilingualNames();
+            return new FillingOrderResponseDto
+            {
+                Id = o.Id,
+                Number = o.Number,
+                OrderDate = o.OrderDate,
+                DepartmentName = o.DepartmentName,
+                SellableProductId = o.SellableProductId,
+                SellableProductNumber = o.SellableProduct.ProductNumber,
+                SellableProductNameEn = o.SellableProduct.NameEn,
+                SellableProductNameAr = o.SellableProduct.NameAr,
+                SellableProductWeight = o.SellableProduct.Weight ?? 0m,
+                SourceProductId = o.SellableProduct.SourceProductId,
+                SourceProductNameEn = o.SellableProduct.SourceProduct?.NameEn,
+                SourceProductNameAr = o.SellableProduct.SourceProduct?.NameAr,
+                FillingMaterialId = o.FillingMaterialId,
+                FillingMaterialNumber = o.FillingMaterial.MaterialNumber,
+                FillingMaterialNameEn = o.FillingMaterial.NameEn,
+                FillingMaterialNameAr = o.FillingMaterial.NameAr,
+                FillingMaterialUnits = o.FillingMaterialUnits,
+                Split = o.Split,
+                Status = o.Status,
+                StatusNameEn = statusEn,
+                StatusNameAr = statusAr,
+                Notes = o.Notes,
+                IsActive = o.IsActive,
+                AdditionalMaterials = o.AdditionalMaterials.Select(a => new FillingOrderAdditionalMaterialResponseDto
+                {
+                    MaterialId = a.MaterialId,
+                    MaterialNumber = a.Material.MaterialNumber,
+                    MaterialNameEn = a.Material.NameEn,
+                    MaterialNameAr = a.Material.NameAr
+                }).ToList(),
+                ReleaseOrders = o.ReleaseOrders.Select(r => new ReleaseOrderResponseDto
+                {
+                    Id = r.Id,
+                    Number = r.Number,
+                    OrderDate = r.OrderDate,
+                    Notes = r.Notes,
+                    IsActive = r.IsActive,
+                    TransferOrder = r.TransferOrder is null ? null : new TransferOrderResponseDto
+                    {
+                        Id = r.TransferOrder.Id,
+                        Kind = r.TransferOrder.Kind,
+                        KindNameEn = r.TransferOrder.Kind.GetBilingualNames().En,
+                        KindNameAr = r.TransferOrder.Kind.GetBilingualNames().Ar,
+                        FromLocationId = r.TransferOrder.FromLocationId,
+                        FromLocationCode = r.TransferOrder.FromLocation?.Code ?? string.Empty,
+                        ToLocationId = r.TransferOrder.ToLocationId,
+                        ToLocationCode = r.TransferOrder.ToLocation?.Code ?? string.Empty,
+                        MaterialId = r.TransferOrder.MaterialId,
+                        MaterialNumber = r.TransferOrder.Material?.MaterialNumber ?? string.Empty,
+                        MaterialNameEn = r.TransferOrder.Material?.NameEn ?? string.Empty,
+                        MaterialNameAr = r.TransferOrder.Material?.NameAr ?? string.Empty,
+                        ProductId = r.TransferOrder.ProductId,
+                        ProductNumber = r.TransferOrder.Product?.ProductNumber ?? string.Empty,
+                        ProductNameEn = r.TransferOrder.Product?.NameEn ?? string.Empty,
+                        ProductNameAr = r.TransferOrder.Product?.NameAr ?? string.Empty,
+                        Quantity = r.TransferOrder.Quantity,
+                        SatisfiedQuantity = r.TransferOrder.Lines.Sum(l => l.Quantity),
+                        Status = r.TransferOrder.Status,
+                        StatusNameEn = r.TransferOrder.Status.GetBilingualNames().En,
+                        StatusNameAr = r.TransferOrder.Status.GetBilingualNames().Ar,
+                        ExecutedAt = r.TransferOrder.ExecutedAt,
+                        Lines = r.TransferOrder.Lines.Select(l => new TransferOrderLineResponseDto
+                        {
+                            Id = l.Id,
+                            UomId = l.UomId,
+                            UomBarcode = l.Uom?.Barcode ?? string.Empty,
+                            UomLocationId = l.Uom?.LocationId,
+                            UomLocationCode = l.Uom?.Location?.Code,
+                            UomLocationNameEn = l.Uom?.Location?.NameEn,
+                            UomLocationNameAr = l.Uom?.Location?.NameAr,
+                            BoxQuantity = l.Uom?.Quantity ?? 0m,
+                            LineQuantity = l.Quantity,
+                            IsScanned = l.IsScanned,
+                            ShelfId = l.Uom?.ShelfId
+                        }).ToList()
+                    }
+                }).ToList(),
+                Fills = o.Fills.Select(f => new FillingOrderFillResponseDto
+                {
+                    Id = f.Id,
+                    BigUomId = f.BigUomId,
+                    BigUomBarcode = f.BigUom?.Barcode ?? string.Empty,
+                    FillingMaterialUomId = f.FillingMaterialUomId,
+                    FillingMaterialUomBarcode = f.FillingMaterialUom?.Barcode ?? string.Empty,
+                    WeightConsumed = f.WeightConsumed,
+                    UnitsInPack = f.UnitsInPack,
+                    OutputUomId = f.OutputUomId,
+                    OutputUomBarcode = f.OutputUom?.Barcode,
+                    OutputUomLot = f.OutputUom?.Lot,
+                    CreatedAt = f.CreatedAt
+                }).ToList(),
+                Scraps = o.Scraps.Select(s => new FillingOrderScrapResponseDto
+                {
+                    Id = s.Id,
+                    FillingMaterialUomId = s.FillingMaterialUomId,
+                    FillingMaterialUomBarcode = s.FillingMaterialUom?.Barcode ?? string.Empty,
+                    Units = s.Units,
+                    Reason = s.Reason,
+                    CreatedAt = s.CreatedAt
+                }).ToList()
+            };
+        }
+    }
+}

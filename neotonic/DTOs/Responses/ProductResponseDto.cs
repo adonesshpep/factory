@@ -1,4 +1,6 @@
-﻿namespace neotonic.DTOs.Responses
+﻿using neotonic.Models;
+
+namespace neotonic.DTOs.Responses
 {
     public class ProductResponseDto
     {
@@ -8,6 +10,14 @@
         public string ProductNumber { get; set; } = string.Empty;
         public string AccountingCode { get; set; } = string.Empty;
         public string? LotCode { get; set; }
+        public ProductKinds Kind { get; set; }
+        public string KindNameEn { get; set; } = string.Empty;
+        public string KindNameAr { get; set; } = string.Empty;
+        public decimal? Weight { get; set; }
+        public int? SourceProductId { get; set; }
+        public string? SourceProductNumber { get; set; }
+        public string? SourceProductNameEn { get; set; }
+        public string? SourceProductNameAr { get; set; }
         public string? Notes { get; set; }
         public int? ImpurityMaterialId { get; set; }
         public string? ImpurityMaterialNumber { get; set; }

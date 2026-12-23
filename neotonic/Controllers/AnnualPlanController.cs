@@ -425,6 +425,7 @@ namespace neotonic.Controllers
                     var (statusAr, statusEn) = o.Status.GetBilingualNames();
                     var (resAr, resEn) = cert.Result.GetBilingualNames();
                     var f = fulfilled.GetValueOrDefault(o.ContractReviewId, 0m);
+           
                     return new PurchaseOrderResponseDto
                     {
                         Id = o.Id,
@@ -433,11 +434,13 @@ namespace neotonic.Controllers
                         DeliveryDate = o.DeliveryDate,
                         Quantity = o.Quantity,
                         CertificateOfAnalysisId = cert.Id,
-                        CertificateNumber = cert.Number,
-                        CertificateAnalysisDate = cert.AnalysisDate,
-                        CertificateResult = cert.Result,
-                        CertificateResultNameEn = resEn,
-                        CertificateResultNameAr = resAr,
+                        
+                        CertificateOfAnalysisId = cert.Id,
+                        CertificateNumber = cert?.Number ?? string.Empty,
+                        CertificateAnalysisDate = cert?.AnalysisDate,
+                        CertificateResult = cert?.Result,
+                        CertificateResultNameEn = cert is not null ? cert.Result.GetBilingualNames().En : null,
+                        CertificateResultNameAr = cert is not null ? cert.Result.GetBilingualNames().Ar : null,
                         ContractReviewId = review.Id,
                         ContractReviewNumber = review.Number,
                         ContractReviewQuantity = review.Quantity,

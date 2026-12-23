@@ -12,8 +12,8 @@ namespace neotonic.DTOs.Creates
         [Required, Range(1, int.MaxValue)]
         public int ContractReviewId { get; set; }
 
-        [Required, Range(1, int.MaxValue)]
-        public int CertificateOfAnalysisId { get; set; }
+        // remove [Required]
+        [Range(1, int.MaxValue)] public int? CertificateOfAnalysisId { get; set; }
 
         [Required, Range(typeof(decimal), "0.001", "999999999999999")]
         public decimal? Quantity { get; set; }

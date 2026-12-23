@@ -45,6 +45,9 @@ namespace neotonic.Controllers
             if (sample is null || !sample.IsActive)
                 return BadRequest(new { message = "Sample does not exist or is inactive" });
 
+            if (sample.SampleType == SampleTypes.Manufacturing || sample.SampleType == SampleTypes.Sedimentary)
+                return BadRequest(new { message = "Manufacturing and sedimentary samples use the manufacturing certificate flow, not the standard certificate of analysis" });
+
             var analysisDate = dto.AnalysisDate!.Value;
             if (analysisDate.Date < sample.SampleDate.Date)
                 return BadRequest(new { message = "Analysis date cannot be before the sample date" });
@@ -120,6 +123,8 @@ namespace neotonic.Controllers
                 var newSample = await _context.Samples.FindAsync(dto.SampleId.Value);
                 if (newSample is null || !newSample.IsActive)
                     return BadRequest(new { message = "Sample does not exist or is inactive" });
+                if (newSample.SampleType == SampleTypes.Manufacturing || newSample.SampleType == SampleTypes.Sedimentary)
+                    return BadRequest(new { message = "Manufacturing and sedimentary samples use the manufacturing certificate flow" });
                 certificate.SampleId = newSample.Id;
             }
 

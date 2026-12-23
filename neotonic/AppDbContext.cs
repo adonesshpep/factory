@@ -504,9 +504,7 @@ public class AppDbContext : IdentityDbContext<AppUser>
     public DbSet<RFQ> RFQs { get; set; }
 
     // ---- legacy (kept, ignored) ----
-    public DbSet<Memo> Memos { get; set; }
-    public DbSet<MemoDetail> MemoDetails { get; set; }
-    public DbSet<MemoDetailUOM> MemoDetailUOMs { get; set; }
+
     public DbSet<WorkOrder> WorkOrders { get; set; }
     public DbSet<WorkOrderDetail> WorkOrderDetails { get; set; }
     public DbSet<WorkOrderDetailUOM> WorkOrderDetailUOMs { get; set; }
@@ -556,6 +554,13 @@ public class AppDbContext : IdentityDbContext<AppUser>
     public DbSet<FillingOrderAdditionalMaterial> FillingOrderAdditionalMaterials { get; set; }
     public DbSet<FillingOrderFill> FillingOrderFills { get; set; }
     public DbSet<FillingOrderScrap> FillingOrderScraps { get; set; }
+    public DbSet<AcceptingOrder> AcceptingOrders { get; set; }
+    public DbSet<AcceptingOrderLine> AcceptingOrderLines { get; set; }
+    public DbSet<MemoOut> MemoOuts { get; set; }
+    public DbSet<ManufacturingCertificate> ManufacturingCertificates { get; set; }
+    public DbSet<ManufacturingCertificateField> ManufacturingCertificateFields { get; set; }
+    public DbSet<QuarantineOrder> QuarantineOrders { get; set; }
+    public DbSet<QuarantineOrderLine> QuarantineOrderLines { get; set; }
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         base.OnModelCreating(modelBuilder);
@@ -634,6 +639,10 @@ public class AppDbContext : IdentityDbContext<AppUser>
         );
         modelBuilder.HasSequence<int>("worker_number_seq").StartsAt(1).IncrementsBy(1);
         modelBuilder.HasSequence<long>("manufacturing_order_number_seq").StartsAt(1).IncrementsBy(1);
+        modelBuilder.HasSequence<long>("accepting_order_number_seq").StartsAt(1).IncrementsBy(1);
+        modelBuilder.HasSequence<long>("memo_out_number_seq").StartsAt(1).IncrementsBy(1);
+        modelBuilder.HasSequence<long>("manufacturing_certificate_number_seq").StartsAt(1).IncrementsBy(1);
+        modelBuilder.HasSequence<long>("quarantine_order_number_seq").StartsAt(1).IncrementsBy(1);
         modelBuilder.Entity<Worker>(entity =>
             entity.Property(w => w.WorkerNumber)
                   .HasDefaultValueSql("NEXT VALUE FOR worker_number_seq")
@@ -765,27 +774,7 @@ public class AppDbContext : IdentityDbContext<AppUser>
             entity.HasOne(u => u.Uom).WithMany()
                   .HasForeignKey(u => u.UOMId).OnDelete(DeleteBehavior.Restrict));
 
-        modelBuilder.Entity<Memo>(entity =>
-        {
-            entity.HasOne(m => m.Supplier).WithMany()
-                  .HasForeignKey(m => m.SupplierId).OnDelete(DeleteBehavior.Restrict);
-            entity.HasOne(m => m.WorkOrder).WithMany()
-                  .HasForeignKey(m => m.WorkOrderId).OnDelete(DeleteBehavior.Restrict);
-            entity.HasMany(m => m.Details).WithOne(d => d.Memo)
-                  .HasForeignKey(d => d.MemoId).OnDelete(DeleteBehavior.Cascade);
-        });
 
-        modelBuilder.Entity<MemoDetail>(entity =>
-        {
-            entity.HasOne(d => d.Material).WithMany()
-                  .HasForeignKey(d => d.MaterialId).OnDelete(DeleteBehavior.Restrict);
-            entity.HasMany(d => d.UOMs).WithOne(u => u.MemoDetail)
-                  .HasForeignKey(u => u.MemoDetailId).OnDelete(DeleteBehavior.Cascade);
-        });
-
-        modelBuilder.Entity<MemoDetailUOM>(entity =>
-            entity.HasOne(u => u.Uom).WithMany()
-                  .HasForeignKey(u => u.UOMId).OnDelete(DeleteBehavior.Restrict));
 
         // ============================================================
         // receiving (memo RW in)
@@ -1103,6 +1092,79 @@ public class AppDbContext : IdentityDbContext<AppUser>
                   .HasFilter("[TransferOrderId] IS NOT NULL")
                   .HasDatabaseName("ix_supplier_return_orders_transfer_order");
         });
+        modelBuilder.Entity<AcceptingOrder>(entity =>
+        {
+            entity.Property(o => o.Number)
+                  .HasDefaultValueSql("NEXT VALUE FOR accepting_order_number_seq")
+                  .Metadata.SetAfterSaveBehavior(PropertySaveBehavior.Ignore);
+
+            entity.HasOne(o => o.Inventory).WithMany()
+                  .HasForeignKey(o => o.InventoryId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne(o => o.Material).WithMany()
+                  .HasForeignKey(o => o.MaterialId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne(o => o.Product).WithMany()
+                  .HasForeignKey(o => o.ProductId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne(o => o.Certificate).WithMany()
+                  .HasForeignKey(o => o.CertificateId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<AcceptingOrderLine>(entity =>
+        {
+            entity.HasOne(l => l.AcceptingOrder).WithMany(o => o.Lines)
+                  .HasForeignKey(l => l.AcceptingOrderId).OnDelete(DeleteBehavior.Cascade);
+            entity.HasOne(l => l.Uom).WithMany()
+                  .HasForeignKey(l => l.UomId).OnDelete(DeleteBehavior.Restrict);
+        });
+        modelBuilder.Entity<ManufacturingCertificate>(entity =>
+        {
+            entity.ToTable("manufacturing_certificates", t =>
+                t.HasCheckConstraint("ck_manufacturing_certificates_rejection",
+                    "([result] = 0 AND [rejection_reason] IS NULL) OR " +
+                    "([result] = 1 AND [rejection_reason] IS NULL) OR " +
+                    "([result] = 2 AND [rejection_reason] IS NOT NULL)"));
+
+            entity.Property(c => c.Number)
+                  .HasDefaultValueSql("NEXT VALUE FOR manufacturing_certificate_number_seq")
+                  .Metadata.SetAfterSaveBehavior(PropertySaveBehavior.Ignore);
+
+            entity.HasOne(c => c.ManufacturingOrder).WithMany()
+                  .HasForeignKey(c => c.ManufacturingOrderId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne(c => c.Sample).WithMany()
+                  .HasForeignKey(c => c.SampleId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne(c => c.Step).WithMany()
+                  .HasForeignKey(c => c.StepId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne(c => c.Worker).WithMany()
+                  .HasForeignKey(c => c.WorkerId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<ManufacturingCertificateField>(entity =>
+        {
+            entity.HasOne(f => f.ManufacturingCertificate).WithMany(c => c.Fields)
+                  .HasForeignKey(f => f.ManufacturingCertificateId).OnDelete(DeleteBehavior.Cascade);
+        });
+        modelBuilder.Entity<QuarantineOrder>(entity =>
+        {
+            entity.Property(o => o.Number)
+                  .HasDefaultValueSql("NEXT VALUE FOR quarantine_order_number_seq")
+                  .Metadata.SetAfterSaveBehavior(PropertySaveBehavior.Ignore);
+
+            entity.HasOne(o => o.Inventory).WithMany()
+                  .HasForeignKey(o => o.InventoryId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne(o => o.Material).WithMany()
+                  .HasForeignKey(o => o.MaterialId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne(o => o.Product).WithMany()
+                  .HasForeignKey(o => o.ProductId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne(o => o.Certificate).WithMany()
+                  .HasForeignKey(o => o.CertificateId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<QuarantineOrderLine>(entity =>
+        {
+            entity.HasOne(l => l.QuarantineOrder).WithMany(o => o.Lines)
+                  .HasForeignKey(l => l.QuarantineOrderId).OnDelete(DeleteBehavior.Cascade);
+            entity.HasOne(l => l.Uom).WithMany()
+                  .HasForeignKey(l => l.UomId).OnDelete(DeleteBehavior.Restrict);
+        });
         modelBuilder.Entity<Flow>().HasData(
     new Flow { Id = 1, NameEn = "Organic", NameAr = "عضوي", IsActive = true },
     new Flow { Id = 2, NameEn = "Chemical", NameAr = "كيميائي", IsActive = true },
@@ -1343,6 +1405,28 @@ public class AppDbContext : IdentityDbContext<AppUser>
             entity.HasOne(s => s.FillingMaterialUom).WithMany()
                   .HasForeignKey(s => s.FillingMaterialUomId).OnDelete(DeleteBehavior.Restrict);
         });
+        modelBuilder.Entity<MemoOut>(entity =>
+        {
+            entity.Property(o => o.Number)
+                  .HasDefaultValueSql("NEXT VALUE FOR memo_out_number_seq")
+                  .Metadata.SetAfterSaveBehavior(PropertySaveBehavior.Ignore);
+
+            entity.HasOne(o => o.Inventory).WithMany()
+                  .HasForeignKey(o => o.InventoryId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne(o => o.Material).WithMany()
+                  .HasForeignKey(o => o.MaterialId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne(o => o.Product).WithMany()
+                  .HasForeignKey(o => o.ProductId).OnDelete(DeleteBehavior.Restrict);
+
+            entity.HasOne(o => o.TransferOrder).WithOne()
+                  .HasForeignKey<MemoOut>(o => o.TransferOrderId)
+                  .OnDelete(DeleteBehavior.Cascade);
+
+            entity.HasIndex(o => o.TransferOrderId)
+                  .IsUnique()
+                  .HasFilter("[TransferOrderId] IS NOT NULL")
+                  .HasDatabaseName("ix_memo_outs_transfer_order");
+        });
     }
 
 }
@@ -1373,6 +1457,7 @@ public static class LocationSeeds
         Virtual(LocationIds.Scrap,           "VIRT-SCRAP",    "Scrap",            "تالف",              17),
         Virtual(LocationIds.SupplierReturns, "VIRT-SUPPLIER", "Supplier returns", "مرتجع للمورد",      18),
         Virtual(LocationIds.ProductionFloor, "VIRT-PROD",     "Production floor", "أرضية الإنتاج",     19),
+        Virtual(LocationIds.Sold, "VIRT-SOLD", "Sold", "مباع", 20),
         Transient(LocationIds.VirtualWashing,       "V-WASH",  "Washing",       "الغسل",        11),
         Transient(LocationIds.VirtualPurification,  "V-PURIF", "Purification",  "التنقية",      12),
         Transient(LocationIds.VirtualSterilization, "V-STER",  "Sterilization", "التعقيم",      13),

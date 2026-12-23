@@ -87,6 +87,8 @@ namespace neotonic.Models
         [Description("خطوة تحضير|Preparing step")] PreparingStep = 3,
         [Description("خطوة تصنيع|Manufacturing step")] ManufacturingStep = 4,
         [Description("أمر تعبئة|Filling order")] FillingOrder = 5,
+        [Description("أمر قبول|Accepting order")] AcceptingOrder = 6,
+        [Description("أمر حجر|Quarantine order")] QuarantineOrder = 7,
     }
     public enum SampleTypes
     {
@@ -211,5 +213,23 @@ namespace neotonic.Models
         [Description("قيد التنفيذ|In Progress")] InProgress = 3,
         [Description("منفذ|Executed")] Executed = 4,
         [Description("ملغي|Cancelled")] Cancelled = 5
+    }
+    public enum AcceptingOrderStatuses
+    {
+        [Description("جديد|New")] New = 1,
+        [Description("تم|Done")] Done = 2,
+        [Description("منفذ|Executed")] Executed = 3
+    }
+    public enum MemoOutStatuses
+    {
+        [Description("جديد|New")] New = 1,
+        [Description("تم|Done")] Done = 2,
+        [Description("منفذ|Executed")] Executed = 3
+    }
+    public enum QuarantineOrderStatuses
+    {
+        [Description("جديد|New")] New = 1,
+        [Description("تم|Done")] Done = 2,
+        [Description("منفذ|Executed")] Executed = 3
     }
 }

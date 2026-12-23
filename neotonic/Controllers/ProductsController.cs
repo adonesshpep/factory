@@ -28,22 +28,43 @@ namespace neotonic.Controllers
         [HttpPost("create")]
         public async Task<IActionResult> Create(CreateProductDto dto)
         {
-            // Trim first so " Steel" can't slip past the unique indexes as a near-duplicate
+            // 1. Basic name validation
             var nameEn = dto.NameEn?.Trim();
             var nameAr = dto.NameAr?.Trim();
-
             if (!BilingualFieldResolver.TryResolve(nameEn, nameAr, out var resolvedEn, out var resolvedAr))
-            {
                 return BadRequest(new { message = "At least one of English Name or Arabic Name must be provided" });
-            }
 
-
+            // 2. Category check
             var category = await _context.Categories.FindAsync(dto.CategoryId);
             if (category is null || !category.IsActive)
-            {
                 return BadRequest(new { message = "Category does not exist or is inactive" });
+
+            // 3. Kind-based forbidden-field checks — before any entity lookups,
+            //    so a Sellable with ProtocolId fails fast without wasting DB queries.
+            if (dto.Kind == ProductKinds.Sellable)
+            {
+                if (dto.Weight is null || dto.Weight <= 0)
+                    return BadRequest(new { message = "Weight is required and must be greater than zero for sellable products" });
+                if (dto.SourceProductId is null)
+                    return BadRequest(new { message = "Source product is required for sellable products" });
+                if (dto.ProtocolId.HasValue)
+                    return BadRequest(new { message = "Protocol is only valid for storage products" });
+                if (dto.ImpurityMaterialId.HasValue)
+                    return BadRequest(new { message = "Impurity material is only valid for storage products" });
+                if (dto.SedimentaryMaterialId.HasValue)
+                    return BadRequest(new { message = "Sedimentary material is only valid for storage products" });
+                if (!string.IsNullOrWhiteSpace(dto.LotCode))
+                    return BadRequest(new { message = "Lot code is only valid for storage products" });
+            }
+            else // Storage
+            {
+                if (dto.Weight is not null)
+                    return BadRequest(new { message = "Weight is only valid for sellable products" });
+                if (dto.SourceProductId is not null)
+                    return BadRequest(new { message = "Source product is only valid for sellable products" });
             }
 
+            // 4. Referenced-entity existence checks — only for fields the kind allows
             if (dto.ProtocolId.HasValue)
             {
                 var protocol = await _context.Protocols
@@ -61,7 +82,6 @@ namespace neotonic.Controllers
                 if (impurity is null)
                     return BadRequest(new { message = "Impurity material does not exist or is inactive" });
             }
-
             if (dto.SedimentaryMaterialId.HasValue)
             {
                 var sedimentary = await _context.Materials
@@ -69,7 +89,17 @@ namespace neotonic.Controllers
                 if (sedimentary is null)
                     return BadRequest(new { message = "Sedimentary material does not exist or is inactive" });
             }
+            if (dto.SourceProductId.HasValue)
+            {
+                var source = await _context.Products
+                    .FirstOrDefaultAsync(p => p.Id == dto.SourceProductId.Value && p.IsActive);
+                if (source is null)
+                    return BadRequest(new { message = "Source product does not exist or is inactive" });
+                if (source.Kind != ProductKinds.Storage)
+                    return BadRequest(new { message = "Source product must be a Storage product" });
+            }
 
+            // 5. Build product
             var product = new Product
             {
                 NameEn = resolvedEn,
@@ -78,11 +108,16 @@ namespace neotonic.Controllers
                 AccountingCode = dto.AccountingCode.Trim(),
                 Notes = string.IsNullOrWhiteSpace(dto.Notes) ? null : dto.Notes.Trim(),
                 CategoryId = category.Id,
-                LotCode = string.IsNullOrWhiteSpace(dto.LotCode) ? null : dto.LotCode.Trim(),
                 IsSerialized = dto.IsSerialized,
-                ProtocolId = dto.ProtocolId,
-                ImpurityMaterialId = dto.ImpurityMaterialId,
-                SedimentaryMaterialId = dto.SedimentaryMaterialId
+                Kind = dto.Kind,
+                ProtocolId = dto.Kind == ProductKinds.Storage ? dto.ProtocolId : null,
+                LotCode = dto.Kind == ProductKinds.Storage && !string.IsNullOrWhiteSpace(dto.LotCode)
+                    ? dto.LotCode.Trim()
+                    : null,
+                ImpurityMaterialId = dto.Kind == ProductKinds.Storage ? dto.ImpurityMaterialId : null,
+                SedimentaryMaterialId = dto.Kind == ProductKinds.Storage ? dto.SedimentaryMaterialId : null,
+                Weight = dto.Kind == ProductKinds.Sellable ? dto.Weight : null,
+                SourceProductId = dto.Kind == ProductKinds.Sellable ? dto.SourceProductId : null
             };
 
             try
@@ -110,52 +145,44 @@ namespace neotonic.Controllers
 
             return Ok(await ToResponseDto(product));
         }
+
         [HttpPut("update/{id}")]
         public async Task<IActionResult> Update(int id, UpdateProductDto dto)
         {
             var product = await _context.Products.FindAsync(id);
             if (product is null)
-            {
                 return NotFound(new { message = "Product not found" });
-            }
 
-            var nameEn = string.IsNullOrWhiteSpace(dto.NameEn) ? null : dto.NameEn.Trim();
-            var nameAr = string.IsNullOrWhiteSpace(dto.NameAr) ? null : dto.NameAr.Trim();
+            // 1. Kind is immutable — reject any attempt to change it
+            if (dto.Kind.HasValue && dto.Kind.Value != product.Kind)
+                return BadRequest(new { message = "Product kind cannot be changed. Delete and recreate if needed." });
 
-            // Only touch the bilingual fields if at least one was actually sent.
-            // If neither was sent, leave both names as they are — this is a partial update.
-            if (nameEn != null || nameAr != null)
+            // 2. Kind-based forbidden-field checks — before any mutation
+            if (product.Kind == ProductKinds.Sellable)
             {
-                var currentEn = nameEn ?? product.NameEn;
-                var currentAr = nameAr ?? product.NameAr;
-                product.NameEn = currentEn;
-                product.NameAr = currentAr;
+                if (dto.ProtocolId.HasValue)
+                    return BadRequest(new { message = "Protocol is only valid for storage products" });
+                if (dto.ImpurityMaterialId.HasValue)
+                    return BadRequest(new { message = "Impurity material is only valid for storage products" });
+                if (dto.SedimentaryMaterialId.HasValue)
+                    return BadRequest(new { message = "Sedimentary material is only valid for storage products" });
+                if (!string.IsNullOrWhiteSpace(dto.LotCode))
+                    return BadRequest(new { message = "Lot code is only valid for storage products" });
+            }
+            else // Storage
+            {
+                if (dto.Weight.HasValue)
+                    return BadRequest(new { message = "Weight is only valid for sellable products" });
+                if (dto.SourceProductId.HasValue)
+                    return BadRequest(new { message = "Source product is only valid for sellable products" });
             }
 
-            if (!string.IsNullOrWhiteSpace(dto.ProductNumber))
-                product.ProductNumber = dto.ProductNumber.Trim();
-
-            if (!string.IsNullOrWhiteSpace(dto.AccountingCode))
-                product.AccountingCode = dto.AccountingCode.Trim();
-
-
-
-            if (dto.Notes != null)
-                product.Notes = string.IsNullOrWhiteSpace(dto.Notes) ? null : dto.Notes.Trim();
-
+            // 3. Referenced-entity existence checks — before any mutation
             if (dto.CategoryId.HasValue)
             {
                 var category = await _context.Categories.FindAsync(dto.CategoryId.Value);
                 if (category is null || !category.IsActive)
                     return BadRequest(new { message = "Category does not exist or is inactive" });
-                product.CategoryId = category.Id;
-            }
-            // LotCode: null/empty/whitespace clears it -> falls back to Product.NameEn (per spec)
-            if (dto.LotCode != null)
-            {
-                product.LotCode = string.IsNullOrWhiteSpace(dto.LotCode)
-                    ? null
-                    : dto.LotCode.Trim();
             }
 
             if (dto.ProtocolId.HasValue)
@@ -167,15 +194,14 @@ namespace neotonic.Controllers
                     return BadRequest(new { message = "Protocol does not exist or is inactive" });
                 if (!ManufacturingStepType.Matches(protocol.StepType))
                     return BadRequest(new { message = "Protocol is not a manufacturing protocol" });
-                product.ProtocolId = protocol.Id;
             }
+
             if (dto.ImpurityMaterialId.HasValue)
             {
                 var impurity = await _context.Materials
                     .FirstOrDefaultAsync(m => m.Id == dto.ImpurityMaterialId.Value && m.IsActive);
                 if (impurity is null)
                     return BadRequest(new { message = "Impurity material does not exist or is inactive" });
-                product.ImpurityMaterialId = impurity.Id;
             }
 
             if (dto.SedimentaryMaterialId.HasValue)
@@ -184,14 +210,63 @@ namespace neotonic.Controllers
                     .FirstOrDefaultAsync(m => m.Id == dto.SedimentaryMaterialId.Value && m.IsActive);
                 if (sedimentary is null)
                     return BadRequest(new { message = "Sedimentary material does not exist or is inactive" });
-                product.SedimentaryMaterialId = sedimentary.Id;
             }
 
+            if (dto.Weight.HasValue && dto.Weight.Value <= 0)
+                return BadRequest(new { message = "Weight must be greater than zero" });
+
+            if (dto.SourceProductId.HasValue)
+            {
+                var source = await _context.Products
+                    .FirstOrDefaultAsync(p => p.Id == dto.SourceProductId.Value && p.IsActive);
+                if (source is null)
+                    return BadRequest(new { message = "Source product does not exist or is inactive" });
+                if (source.Kind != ProductKinds.Storage)
+                    return BadRequest(new { message = "Source product must be a Storage product" });
+                if (source.Id == product.Id)
+                    return BadRequest(new { message = "Source product cannot be the product itself" });
+            }
+
+            // 4. All validations passed — apply mutations
+            var nameEn = string.IsNullOrWhiteSpace(dto.NameEn) ? null : dto.NameEn.Trim();
+            var nameAr = string.IsNullOrWhiteSpace(dto.NameAr) ? null : dto.NameAr.Trim();
+            if (nameEn != null || nameAr != null)
+            {
+                product.NameEn = nameEn ?? product.NameEn;
+                product.NameAr = nameAr ?? product.NameAr;
+            }
+
+            if (!string.IsNullOrWhiteSpace(dto.ProductNumber))
+                product.ProductNumber = dto.ProductNumber.Trim();
+            if (!string.IsNullOrWhiteSpace(dto.AccountingCode))
+                product.AccountingCode = dto.AccountingCode.Trim();
+
+            if (dto.Notes != null)
+                product.Notes = string.IsNullOrWhiteSpace(dto.Notes) ? null : dto.Notes.Trim();
+
+            if (dto.CategoryId.HasValue)
+                product.CategoryId = dto.CategoryId.Value;
+
+            // LotCode: null/empty/whitespace clears it
+            if (dto.LotCode != null)
+                product.LotCode = string.IsNullOrWhiteSpace(dto.LotCode) ? null : dto.LotCode.Trim();
+
+            if (dto.ProtocolId.HasValue)
+                product.ProtocolId = dto.ProtocolId.Value;
+            if (dto.ImpurityMaterialId.HasValue)
+                product.ImpurityMaterialId = dto.ImpurityMaterialId.Value;
+            if (dto.SedimentaryMaterialId.HasValue)
+                product.SedimentaryMaterialId = dto.SedimentaryMaterialId.Value;
+
+            if (dto.Weight.HasValue)
+                product.Weight = dto.Weight.Value;
+            if (dto.SourceProductId.HasValue)
+                product.SourceProductId = dto.SourceProductId.Value;
 
             if (dto.IsSerialized.HasValue)
-            {
                 product.IsSerialized = dto.IsSerialized.Value;
-            }
+
+            // 5. Save
             try
             {
                 await _context.SaveChangesAsync();
@@ -217,7 +292,10 @@ namespace neotonic.Controllers
             return Ok(await ToResponseDto(product));
         }
         [HttpGet("index")]
-        public async Task<IActionResult> Index([FromQuery] int page = 1, [FromQuery] int pageSize = 20)
+        public async Task<IActionResult> Index(
+     [FromQuery] int page = 1,
+     [FromQuery] int pageSize = 20,
+     [FromQuery] ProductKinds? kind = null)
         {
             if (page < 1) page = 1;
             if (pageSize < 1 || pageSize > 100) pageSize = 20;
@@ -225,12 +303,18 @@ namespace neotonic.Controllers
             var query = _context.Products
                 .Include(m => m.Category)
                 .Include(m => m.Protocol)
-                .Include(m => m.ImpurityMaterial).Include(m => m.SedimentaryMaterial)
-                .OrderBy(m => m.Id);
+                .Include(m => m.ImpurityMaterial)
+                .Include(m => m.SedimentaryMaterial)
+                .Include(m => m.SourceProduct)
+                .AsQueryable();
 
-            var totalCount = await query.CountAsync();
+            if (kind.HasValue)
+                query = query.Where(m => m.Kind == kind.Value);
 
-            var products = await query
+            var ordered = query.OrderBy(m => m.Id);
+            var totalCount = await ordered.CountAsync();
+
+            var products = await ordered
                 .Skip((page - 1) * pageSize)
                 .Take(pageSize)
                 .Select(m => new ProductResponseDto
@@ -241,24 +325,39 @@ namespace neotonic.Controllers
                     ProductNumber = m.ProductNumber,
                     AccountingCode = m.AccountingCode,
                     Notes = m.Notes,
+
                     CategoryId = m.CategoryId,
                     CategoryNameEn = m.Category.NameEn,
                     CategoryNameAr = m.Category.NameAr,
-                    LotCode = m.LotCode,
-                    IsSerialized = m.IsSerialized,
-                    IsActive = m.IsActive,
+
                     ProtocolId = m.ProtocolId,
                     ProtocolNumber = m.Protocol != null ? m.Protocol.ProtocolNumber : null,
                     ProtocolNameEn = m.Protocol != null ? m.Protocol.NameEn : null,
                     ProtocolNameAr = m.Protocol != null ? m.Protocol.NameAr : null,
+
+                    LotCode = m.LotCode,
+
                     ImpurityMaterialId = m.ImpurityMaterialId,
                     ImpurityMaterialNumber = m.ImpurityMaterial != null ? m.ImpurityMaterial.MaterialNumber : null,
                     ImpurityMaterialNameEn = m.ImpurityMaterial != null ? m.ImpurityMaterial.NameEn : null,
                     ImpurityMaterialNameAr = m.ImpurityMaterial != null ? m.ImpurityMaterial.NameAr : null,
+
                     SedimentaryMaterialId = m.SedimentaryMaterialId,
                     SedimentaryMaterialNumber = m.SedimentaryMaterial != null ? m.SedimentaryMaterial.MaterialNumber : null,
                     SedimentaryMaterialNameEn = m.SedimentaryMaterial != null ? m.SedimentaryMaterial.NameEn : null,
                     SedimentaryMaterialNameAr = m.SedimentaryMaterial != null ? m.SedimentaryMaterial.NameAr : null,
+
+                    Kind = m.Kind,
+                    KindNameEn = m.Kind == ProductKinds.Storage ? "Storage" : "Sellable",
+                    KindNameAr = m.Kind == ProductKinds.Storage ? "مخزن" : "قابل للبيع",
+                    Weight = m.Weight,
+                    SourceProductId = m.SourceProductId,
+                    SourceProductNumber = m.SourceProduct != null ? m.SourceProduct.ProductNumber : null,
+                    SourceProductNameEn = m.SourceProduct != null ? m.SourceProduct.NameEn : null,
+                    SourceProductNameAr = m.SourceProduct != null ? m.SourceProduct.NameAr : null,
+
+                    IsSerialized = m.IsSerialized,
+                    IsActive = m.IsActive
                 })
                 .ToListAsync();
 
@@ -327,6 +426,7 @@ namespace neotonic.Controllers
             await _context.Entry(product).Reference(m => m.Protocol).LoadAsync();
             await _context.Entry(product).Reference(m => m.ImpurityMaterial).LoadAsync();
             await _context.Entry(product).Reference(m => m.SedimentaryMaterial).LoadAsync();
+            await _context.Entry(product).Reference(m => m.SourceProduct).LoadAsync();
 
             return new ProductResponseDto
             {
@@ -336,6 +436,14 @@ namespace neotonic.Controllers
                 ProductNumber = product.ProductNumber,
                 AccountingCode = product.AccountingCode,
                 Notes = product.Notes,
+                Kind = product.Kind,
+                KindNameEn = product.Kind == ProductKinds.Storage ? "Storage" : "Sellable",
+                KindNameAr = product.Kind == ProductKinds.Storage ? "مخزن" : "قابل للبيع",
+                Weight = product.Weight,
+                SourceProductId = product.SourceProductId,
+                SourceProductNumber = product.SourceProduct?.ProductNumber,
+                SourceProductNameEn = product.SourceProduct?.NameEn,
+                SourceProductNameAr = product.SourceProduct?.NameAr,
                 CategoryId = product.CategoryId,
                 CategoryNameEn = product.Category.NameEn,
                 CategoryNameAr = product.Category.NameAr,

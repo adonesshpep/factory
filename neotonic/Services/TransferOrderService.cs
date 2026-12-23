@@ -28,51 +28,73 @@ namespace neotonic.Services
             return boxQuantity.Value - await GetReservedAsync(uomId, ct);
         }
 
+        public Task<TransferOrder> CreateAsync(int fromLocationId, int toLocationId,
+       int materialId, decimal quantity, bool allowOffFlowDestination = false,
+       CancellationToken ct = default) =>
+       CreateAsync(fromLocationId, toLocationId, UOMKinds.Material, materialId, null,
+                   quantity, allowOffFlowDestination, ct);
+
         public async Task<TransferOrder> CreateAsync(int fromLocationId, int toLocationId,
-            int materialId, decimal quantity, bool allowOffFlowDestination = false,
-            CancellationToken ct = default)
+            UOMKinds kind, int? materialId, int? productId, decimal quantity,
+            bool allowOffFlowDestination = false, CancellationToken ct = default)
         {
             if (fromLocationId == toLocationId)
                 throw new InvalidOperationException("From and To locations must differ");
             if (quantity < 0)
                 throw new InvalidOperationException("Quantity must be >= 0");
+            if (kind == UOMKinds.Material && materialId is null)
+                throw new InvalidOperationException("MaterialId is required for Material transfers");
+            if (kind == UOMKinds.Product && productId is null)
+                throw new InvalidOperationException("ProductId is required for Product transfers");
 
             var from = await _context.Locations.FirstOrDefaultAsync(l => l.Id == fromLocationId && l.IsActive, ct)
                        ?? throw new InvalidOperationException("From location does not exist or is inactive");
             var to = await _context.Locations.FirstOrDefaultAsync(l => l.Id == toLocationId && l.IsActive, ct)
                      ?? throw new InvalidOperationException("To location does not exist or is inactive");
-            var material = await _context.Materials.FirstOrDefaultAsync(m => m.Id == materialId && m.IsActive, ct)
-                           ?? throw new InvalidOperationException("Material does not exist or is inactive");
 
-            var flowId = await _context.MaterialTypes
-                .Where(t => t.Id == material.MaterialTypeId)
-                .Select(t => t.FlowId)
-                .FirstAsync(ct);
-
-            if (flowId is not null)
+            if (kind == UOMKinds.Material)
             {
-                var steps = await _context.FlowSteps
-                    .Where(s => s.FlowId == flowId)
-                    .Select(s => new { s.OrderIndex, s.LocationId })
-                    .ToListAsync(ct);
+                var material = await _context.Materials
+                    .FirstOrDefaultAsync(m => m.Id == materialId!.Value && m.IsActive, ct)
+                    ?? throw new InvalidOperationException("Material does not exist or is inactive");
 
-                var fromStep = steps.FirstOrDefault(s => s.LocationId == fromLocationId);
-                var toStep = steps.FirstOrDefault(s => s.LocationId == toLocationId);
+                var flowId = await _context.MaterialTypes
+                    .Where(t => t.Id == material.MaterialTypeId)
+                    .Select(t => t.FlowId).FirstAsync(ct);
 
-                if (!allowOffFlowDestination)
+                if (flowId is not null)
                 {
-                    if (fromStep is not null && toStep is not null && fromStep.OrderIndex >= toStep.OrderIndex)
-                        throw new InvalidOperationException("Destination must be a later step in the material's flow");
-                    if (fromStep is not null && toStep is null)
-                        throw new InvalidOperationException("Destination is not on the material's flow");
+                    var steps = await _context.FlowSteps
+                        .Where(s => s.FlowId == flowId)
+                        .Select(s => new { s.OrderIndex, s.LocationId })
+                        .ToListAsync(ct);
+
+                    var fromStep = steps.FirstOrDefault(s => s.LocationId == fromLocationId);
+                    var toStep = steps.FirstOrDefault(s => s.LocationId == toLocationId);
+
+                    if (!allowOffFlowDestination)
+                    {
+                        if (fromStep is not null && toStep is not null && fromStep.OrderIndex >= toStep.OrderIndex)
+                            throw new InvalidOperationException("Destination must be a later step in the material's flow");
+                        if (fromStep is not null && toStep is null)
+                            throw new InvalidOperationException("Destination is not on the material's flow");
+                    }
                 }
+            }
+            else
+            {
+                var product = await _context.Products
+                    .FirstOrDefaultAsync(p => p.Id == productId!.Value && p.IsActive, ct)
+                    ?? throw new InvalidOperationException("Product does not exist or is inactive");
             }
 
             var order = new TransferOrder
             {
                 FromLocationId = from.Id,
                 ToLocationId = to.Id,
-                MaterialId = material.Id,
+                Kind = kind,
+                MaterialId = kind == UOMKinds.Material ? materialId : null,
+                ProductId = kind == UOMKinds.Product ? productId : null,
                 Quantity = quantity,
                 Status = TransferOrderStatuses.New
             };
@@ -105,8 +127,15 @@ namespace neotonic.Services
                     .FirstOrDefaultAsync(u => u.Id == l.UomId, ct)
                     ?? throw new InvalidOperationException($"Box {l.UomId} does not exist");
 
-                if (box.MaterialId != order.MaterialId || box.Kind != UOMKinds.Material)
-                    throw new InvalidOperationException($"Box {box.Barcode} is not a material box of this order's material");
+                if (box.Kind != order.Kind)
+                    throw new InvalidOperationException($"Box {box.Barcode} is not of the expected kind");
+
+                var sameOwner = order.Kind == UOMKinds.Material
+                    ? box.MaterialId == order.MaterialId
+                    : box.ProductId == order.ProductId;
+                if (!sameOwner)
+                    throw new InvalidOperationException($"Box {box.Barcode} is not of the expected item");
+
                 if (box.LocationId != order.FromLocationId)
                     throw new InvalidOperationException($"Box {box.Barcode} is not in the source location");
                 if (l.Quantity > box.Quantity)
@@ -323,14 +352,16 @@ namespace neotonic.Services
             var order = await _context.TransferOrders.AsNoTracking()
                 .FirstOrDefaultAsync(o => o.Id == transferOrderId, ct)
                 ?? throw new InvalidOperationException("Transfer order not found");
-
             var boxes = await _context.UOMs.AsNoTracking()
                 .Where(u => u.LocationId == order.FromLocationId
-                         && u.Kind == UOMKinds.Material
-                         && u.MaterialId == order.MaterialId)
+                         && u.Kind == order.Kind
+                         && (order.Kind == UOMKinds.Material
+                                ? u.MaterialId == order.MaterialId
+                                : u.ProductId == order.ProductId))
                 .Include(u => u.Location).ThenInclude(l => l.Inventory)
                 .Include(u => u.Shelf).ThenInclude(s => s!.Location).ThenInclude(l => l.Inventory)
                 .Include(u => u.Material)
+                .Include(u => u.Product)
                 .ToListAsync(ct);
 
             if (boxes.Count == 0) return new List<UomListItemDto>();

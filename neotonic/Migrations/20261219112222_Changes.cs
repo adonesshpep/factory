@@ -33,7 +33,7 @@ namespace neotonic.Migrations
                 table: "transfer_orders",
                 type: "int",
                 nullable: false,
-                defaultValue: 0);
+                defaultValue: 1);
 
             migrationBuilder.AlterColumn<int>(
                 name: "ManufacturingOrderId",
@@ -60,7 +60,7 @@ namespace neotonic.Migrations
                 table: "products",
                 type: "int",
                 nullable: false,
-                defaultValue: 0);
+                defaultValue: 1);
 
             migrationBuilder.AddColumn<decimal>(
                 name: "weight",

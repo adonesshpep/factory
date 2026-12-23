@@ -8,7 +8,9 @@ namespace neotonic.Services
         Task<TransferOrder> CreateAsync(int fromLocationId, int toLocationId, int materialId,
                                         decimal quantity, bool allowOffFlowDestination = false,
                                         CancellationToken ct = default);
-
+        Task<TransferOrder> CreateAsync(int fromLocationId, int toLocationId,
+    UOMKinds kind, int? materialId, int? productId, decimal quantity,
+    bool allowOffFlowDestination = false, CancellationToken ct = default);
         Task<TransferOrder> SetLinesAsync(int transferOrderId,
                                           IEnumerable<(int UomId, decimal Quantity)> lines,
                                           CancellationToken ct = default);

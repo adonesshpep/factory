@@ -21,11 +21,19 @@ namespace neotonic.Migrations
 
             SqlServerModelBuilderExtensions.UseIdentityColumns(modelBuilder);
 
+            modelBuilder.HasSequence("accepting_order_number_seq");
+
             modelBuilder.HasSequence("filling_order_number_seq");
+
+            modelBuilder.HasSequence("manufacturing_certificate_number_seq");
 
             modelBuilder.HasSequence("manufacturing_order_number_seq");
 
+            modelBuilder.HasSequence("memo_out_number_seq");
+
             modelBuilder.HasSequence("memo_rw_in_number_seq");
+
+            modelBuilder.HasSequence("quarantine_order_number_seq");
 
             modelBuilder.HasSequence("release_order_number_seq");
 
@@ -434,6 +442,97 @@ namespace neotonic.Migrations
                     b.HasKey("UserId", "LoginProvider", "Name");
 
                     b.ToTable("AspNetUserTokens", (string)null);
+                });
+
+            modelBuilder.Entity("neotonic.Models.AcceptingOrder", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<int?>("CertificateId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("InventoryId")
+                        .HasColumnType("int");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("bit")
+                        .HasColumnName("is_active");
+
+                    b.Property<int>("Kind")
+                        .HasColumnType("int")
+                        .HasColumnName("kind");
+
+                    b.Property<int?>("MaterialId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Notes")
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)")
+                        .HasColumnName("notes");
+
+                    b.Property<long>("Number")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasColumnName("number")
+                        .HasDefaultValueSql("NEXT VALUE FOR accepting_order_number_seq");
+
+                    b.Property<DateTime>("OrderDate")
+                        .HasColumnType("datetime2")
+                        .HasColumnName("order_date");
+
+                    b.Property<int?>("ProductId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("Status")
+                        .HasColumnType("int")
+                        .HasColumnName("status");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CertificateId");
+
+                    b.HasIndex("InventoryId");
+
+                    b.HasIndex("MaterialId");
+
+                    b.HasIndex("ProductId");
+
+                    b.HasIndex(new[] { "Number" }, "ix_accepting_orders_number")
+                        .IsUnique();
+
+                    b.ToTable("accepting_orders");
+                });
+
+            modelBuilder.Entity("neotonic.Models.AcceptingOrderLine", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<int>("AcceptingOrderId")
+                        .HasColumnType("int");
+
+                    b.Property<decimal>("Quantity")
+                        .HasColumnType("decimal(18,3)")
+                        .HasColumnName("quantity");
+
+                    b.Property<int>("UomId")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("UomId");
+
+                    b.HasIndex(new[] { "AcceptingOrderId", "UomId" }, "ix_accepting_order_lines_order_uom")
+                        .IsUnique();
+
+                    b.ToTable("accepting_order_lines");
                 });
 
             modelBuilder.Entity("neotonic.Models.AnnualPlan", b =>
@@ -2140,6 +2239,16 @@ namespace neotonic.Migrations
                         },
                         new
                         {
+                            Id = 905,
+                            Code = "VIRT-SOLD",
+                            IsActive = true,
+                            Kind = 2,
+                            NameAr = "مباع",
+                            NameEn = "Sold",
+                            SortOrder = 20
+                        },
+                        new
+                        {
                             Id = 911,
                             Code = "V-WASH",
                             IsActive = true,
@@ -2392,6 +2501,132 @@ namespace neotonic.Migrations
                     b.ToTable("maintenance_schedule_details");
                 });
 
+            modelBuilder.Entity("neotonic.Models.ManufacturingCertificate", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime2")
+                        .HasColumnName("created_at");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("bit")
+                        .HasColumnName("is_active");
+
+                    b.Property<int>("ManufacturingOrderId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Notes")
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)")
+                        .HasColumnName("notes");
+
+                    b.Property<long>("Number")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasColumnName("number")
+                        .HasDefaultValueSql("NEXT VALUE FOR manufacturing_certificate_number_seq");
+
+                    b.Property<string>("RejectionReason")
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)")
+                        .HasColumnName("rejection_reason");
+
+                    b.Property<int>("Result")
+                        .HasColumnType("int")
+                        .HasColumnName("result");
+
+                    b.Property<int>("SampleId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("SampleType")
+                        .HasColumnType("int")
+                        .HasColumnName("sample_type");
+
+                    b.Property<int>("StepId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("WorkerId")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("StepId");
+
+                    b.HasIndex("WorkerId");
+
+                    b.HasIndex(new[] { "ManufacturingOrderId" }, "ix_manufacturing_certificates_mo");
+
+                    b.HasIndex(new[] { "Number" }, "ix_manufacturing_certificates_number")
+                        .IsUnique();
+
+                    b.HasIndex(new[] { "SampleId" }, "ix_manufacturing_certificates_sample");
+
+                    b.ToTable("manufacturing_certificates", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_manufacturing_certificates_rejection", "([result] = 0 AND [rejection_reason] IS NULL) OR ([result] = 1 AND [rejection_reason] IS NULL) OR ([result] = 2 AND [rejection_reason] IS NOT NULL)");
+                        });
+                });
+
+            modelBuilder.Entity("neotonic.Models.ManufacturingCertificateField", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("Description")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)")
+                        .HasColumnName("description");
+
+                    b.Property<int>("DisplayOrder")
+                        .HasColumnType("int")
+                        .HasColumnName("display_order");
+
+                    b.Property<int>("ManufacturingCertificateId")
+                        .HasColumnType("int");
+
+                    b.Property<bool>("Match")
+                        .HasColumnType("bit")
+                        .HasColumnName("match");
+
+                    b.Property<string>("NameAr")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)")
+                        .HasColumnName("name_ar");
+
+                    b.Property<string>("NameEn")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)")
+                        .HasColumnName("name_en");
+
+                    b.Property<string>("Result")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)")
+                        .HasColumnName("result");
+
+                    b.Property<string>("Unit")
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)")
+                        .HasColumnName("unit");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex(new[] { "ManufacturingCertificateId" }, "ix_manufacturing_certificate_fields_cert");
+
+                    b.ToTable("manufacturing_certificate_fields");
+                });
+
             modelBuilder.Entity("neotonic.Models.ManufacturingOrder", b =>
                 {
                     b.Property<int>("Id")
@@ -2618,7 +2853,7 @@ namespace neotonic.Migrations
                     b.ToTable("material_types");
                 });
 
-            modelBuilder.Entity("neotonic.Models.Memo", b =>
+            modelBuilder.Entity("neotonic.Models.MemoOut", b =>
                 {
                     b.Property<int>("Id")
                         .ValueGeneratedOnAdd()
@@ -2626,26 +2861,19 @@ namespace neotonic.Migrations
 
                     SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
 
-                    b.Property<DateTime>("CreationDate")
-                        .HasColumnType("datetime2")
-                        .HasColumnName("creation_date");
-
-                    b.Property<DateTime?>("InvoiceDate")
-                        .HasColumnType("datetime2")
-                        .HasColumnName("invoice_date");
-
-                    b.Property<string>("InvoiceNumber")
-                        .HasMaxLength(50)
-                        .HasColumnType("nvarchar(50)")
-                        .HasColumnName("invoice_number");
+                    b.Property<int>("InventoryId")
+                        .HasColumnType("int");
 
                     b.Property<bool>("IsActive")
                         .HasColumnType("bit")
                         .HasColumnName("is_active");
 
-                    b.Property<DateTime>("MemoDate")
-                        .HasColumnType("datetime2")
-                        .HasColumnName("memo_date");
+                    b.Property<int>("Kind")
+                        .HasColumnType("int")
+                        .HasColumnName("kind");
+
+                    b.Property<int?>("MaterialId")
+                        .HasColumnType("int");
 
                     b.Property<string>("Notes")
                         .HasMaxLength(1000)
@@ -2653,119 +2881,46 @@ namespace neotonic.Migrations
                         .HasColumnName("notes");
 
                     b.Property<long>("Number")
-                        .HasColumnType("bigint")
-                        .HasColumnName("number");
-
-                    b.Property<int?>("SupplierId")
-                        .HasColumnType("int");
-
-                    b.Property<int>("TypeId")
-                        .HasColumnType("int")
-                        .HasColumnName("type_id");
-
-                    b.Property<int?>("WorkOrderId")
-                        .HasColumnType("int");
-
-                    b.HasKey("Id");
-
-                    b.HasIndex("SupplierId");
-
-                    b.HasIndex("WorkOrderId");
-
-                    b.HasIndex(new[] { "Number" }, "ix_memos_number")
-                        .IsUnique();
-
-                    b.ToTable("memos");
-                });
-
-            modelBuilder.Entity("neotonic.Models.MemoDetail", b =>
-                {
-                    b.Property<int>("Id")
                         .ValueGeneratedOnAdd()
-                        .HasColumnType("int");
+                        .HasColumnType("bigint")
+                        .HasColumnName("number")
+                        .HasDefaultValueSql("NEXT VALUE FOR memo_out_number_seq");
 
-                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
-
-                    b.Property<string>("CountryOrigin")
-                        .HasMaxLength(200)
-                        .HasColumnType("nvarchar(200)")
-                        .HasColumnName("country_origin");
-
-                    b.Property<DateTime?>("ExpiryDate")
+                    b.Property<DateTime>("OrderDate")
                         .HasColumnType("datetime2")
-                        .HasColumnName("expiry_date");
+                        .HasColumnName("order_date");
 
-                    b.Property<string>("FactoryName")
-                        .HasMaxLength(200)
-                        .HasColumnType("nvarchar(200)")
-                        .HasColumnName("factory_name");
-
-                    b.Property<string>("Lot")
-                        .HasMaxLength(100)
-                        .HasColumnType("nvarchar(100)")
-                        .HasColumnName("lot");
-
-                    b.Property<int>("MaterialId")
+                    b.Property<int?>("ProductId")
                         .HasColumnType("int");
-
-                    b.Property<int>("MemoId")
-                        .HasColumnType("int");
-
-                    b.Property<string>("Notes")
-                        .HasMaxLength(1000)
-                        .HasColumnType("nvarchar(1000)")
-                        .HasColumnName("notes");
-
-                    b.Property<DateTime?>("ProductionDate")
-                        .HasColumnType("datetime2")
-                        .HasColumnName("production_date");
 
                     b.Property<decimal>("Quantity")
                         .HasColumnType("decimal(18,3)")
                         .HasColumnName("quantity");
 
-                    b.Property<decimal>("SplitQuantity")
-                        .HasColumnType("decimal(18,3)")
-                        .HasColumnName("split_quantity");
+                    b.Property<int>("Status")
+                        .HasColumnType("int")
+                        .HasColumnName("status");
 
-                    b.Property<int?>("UnitId")
+                    b.Property<int?>("TransferOrderId")
                         .HasColumnType("int");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("InventoryId");
 
                     b.HasIndex("MaterialId");
 
-                    b.HasIndex(new[] { "MemoId", "MaterialId" }, "ix_memo_details_memo_material");
+                    b.HasIndex("ProductId");
 
-                    b.ToTable("memo_details");
-                });
+                    b.HasIndex("TransferOrderId")
+                        .IsUnique()
+                        .HasDatabaseName("ix_memo_outs_transfer_order")
+                        .HasFilter("[TransferOrderId] IS NOT NULL");
 
-            modelBuilder.Entity("neotonic.Models.MemoDetailUOM", b =>
-                {
-                    b.Property<int>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("int");
-
-                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
-
-                    b.Property<int>("MemoDetailId")
-                        .HasColumnType("int");
-
-                    b.Property<decimal>("Quantity")
-                        .HasColumnType("decimal(18,3)")
-                        .HasColumnName("quantity");
-
-                    b.Property<int>("UOMId")
-                        .HasColumnType("int");
-
-                    b.HasKey("Id");
-
-                    b.HasIndex("UOMId");
-
-                    b.HasIndex(new[] { "MemoDetailId", "UOMId" }, "ix_memo_detail_uoms_detail_uom")
+                    b.HasIndex(new[] { "Number" }, "ix_memo_outs_number")
                         .IsUnique();
 
-                    b.ToTable("memo_detail_uoms");
+                    b.ToTable("memo_outs");
                 });
 
             modelBuilder.Entity("neotonic.Models.MemoRWDetail", b =>
@@ -3356,6 +3511,101 @@ namespace neotonic.Migrations
                     b.HasIndex("WorkerId");
 
                     b.ToTable("purification_reports");
+                });
+
+            modelBuilder.Entity("neotonic.Models.QuarantineOrder", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<int?>("CertificateId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("InventoryId")
+                        .HasColumnType("int");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("bit")
+                        .HasColumnName("is_active");
+
+                    b.Property<int>("Kind")
+                        .HasColumnType("int")
+                        .HasColumnName("kind");
+
+                    b.Property<int?>("MaterialId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Notes")
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)")
+                        .HasColumnName("notes");
+
+                    b.Property<long>("Number")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasColumnName("number")
+                        .HasDefaultValueSql("NEXT VALUE FOR quarantine_order_number_seq");
+
+                    b.Property<DateTime>("OrderDate")
+                        .HasColumnType("datetime2")
+                        .HasColumnName("order_date");
+
+                    b.Property<int?>("ProductId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("SourceZone")
+                        .HasColumnType("int")
+                        .HasColumnName("source_zone");
+
+                    b.Property<int>("Status")
+                        .HasColumnType("int")
+                        .HasColumnName("status");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CertificateId");
+
+                    b.HasIndex("InventoryId");
+
+                    b.HasIndex("MaterialId");
+
+                    b.HasIndex("ProductId");
+
+                    b.HasIndex(new[] { "Number" }, "ix_quarantine_orders_number")
+                        .IsUnique();
+
+                    b.ToTable("quarantine_orders");
+                });
+
+            modelBuilder.Entity("neotonic.Models.QuarantineOrderLine", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<decimal>("Quantity")
+                        .HasColumnType("decimal(18,3)")
+                        .HasColumnName("quantity");
+
+                    b.Property<int>("QuarantineOrderId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("UomId")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("UomId");
+
+                    b.HasIndex(new[] { "QuarantineOrderId", "UomId" }, "ix_quarantine_order_lines_order_uom")
+                        .IsUnique();
+
+                    b.ToTable("quarantine_order_lines");
                 });
 
             modelBuilder.Entity("neotonic.Models.RFQ", b =>
@@ -4768,6 +5018,57 @@ namespace neotonic.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("neotonic.Models.AcceptingOrder", b =>
+                {
+                    b.HasOne("neotonic.Models.CertificateOfAnalysis", "Certificate")
+                        .WithMany()
+                        .HasForeignKey("CertificateId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("neotonic.Models.Inventory", "Inventory")
+                        .WithMany()
+                        .HasForeignKey("InventoryId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("neotonic.Models.Material", "Material")
+                        .WithMany()
+                        .HasForeignKey("MaterialId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("neotonic.Models.Product", "Product")
+                        .WithMany()
+                        .HasForeignKey("ProductId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.Navigation("Certificate");
+
+                    b.Navigation("Inventory");
+
+                    b.Navigation("Material");
+
+                    b.Navigation("Product");
+                });
+
+            modelBuilder.Entity("neotonic.Models.AcceptingOrderLine", b =>
+                {
+                    b.HasOne("neotonic.Models.AcceptingOrder", "AcceptingOrder")
+                        .WithMany("Lines")
+                        .HasForeignKey("AcceptingOrderId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("neotonic.Models.UOM", "Uom")
+                        .WithMany()
+                        .HasForeignKey("UomId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("AcceptingOrder");
+
+                    b.Navigation("Uom");
+                });
+
             modelBuilder.Entity("neotonic.Models.AnnualPlan", b =>
                 {
                     b.HasOne("neotonic.Models.Department", "Department")
@@ -5223,6 +5524,52 @@ namespace neotonic.Migrations
                     b.Navigation("MaintenanceSchedule");
                 });
 
+            modelBuilder.Entity("neotonic.Models.ManufacturingCertificate", b =>
+                {
+                    b.HasOne("neotonic.Models.ManufacturingOrder", "ManufacturingOrder")
+                        .WithMany()
+                        .HasForeignKey("ManufacturingOrderId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("neotonic.Models.Sample", "Sample")
+                        .WithMany()
+                        .HasForeignKey("SampleId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("neotonic.Models.Step", "Step")
+                        .WithMany()
+                        .HasForeignKey("StepId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("neotonic.Models.Worker", "Worker")
+                        .WithMany()
+                        .HasForeignKey("WorkerId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("ManufacturingOrder");
+
+                    b.Navigation("Sample");
+
+                    b.Navigation("Step");
+
+                    b.Navigation("Worker");
+                });
+
+            modelBuilder.Entity("neotonic.Models.ManufacturingCertificateField", b =>
+                {
+                    b.HasOne("neotonic.Models.ManufacturingCertificate", "ManufacturingCertificate")
+                        .WithMany("Fields")
+                        .HasForeignKey("ManufacturingCertificateId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("ManufacturingCertificate");
+                });
+
             modelBuilder.Entity("neotonic.Models.ManufacturingOrder", b =>
                 {
                     b.HasOne("neotonic.Models.Material", "FillingMaterial")
@@ -5297,59 +5644,36 @@ namespace neotonic.Migrations
                     b.Navigation("Flow");
                 });
 
-            modelBuilder.Entity("neotonic.Models.Memo", b =>
+            modelBuilder.Entity("neotonic.Models.MemoOut", b =>
                 {
-                    b.HasOne("neotonic.Models.Supplier", "Supplier")
+                    b.HasOne("neotonic.Models.Inventory", "Inventory")
                         .WithMany()
-                        .HasForeignKey("SupplierId")
-                        .OnDelete(DeleteBehavior.Restrict);
+                        .HasForeignKey("InventoryId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
 
-                    b.HasOne("neotonic.Models.WorkOrder", "WorkOrder")
-                        .WithMany()
-                        .HasForeignKey("WorkOrderId")
-                        .OnDelete(DeleteBehavior.Restrict);
-
-                    b.Navigation("Supplier");
-
-                    b.Navigation("WorkOrder");
-                });
-
-            modelBuilder.Entity("neotonic.Models.MemoDetail", b =>
-                {
                     b.HasOne("neotonic.Models.Material", "Material")
                         .WithMany()
                         .HasForeignKey("MaterialId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
+                        .OnDelete(DeleteBehavior.Restrict);
 
-                    b.HasOne("neotonic.Models.Memo", "Memo")
-                        .WithMany("Details")
-                        .HasForeignKey("MemoId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
+                    b.HasOne("neotonic.Models.Product", "Product")
+                        .WithMany()
+                        .HasForeignKey("ProductId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("neotonic.Models.TransferOrder", "TransferOrder")
+                        .WithOne()
+                        .HasForeignKey("neotonic.Models.MemoOut", "TransferOrderId")
+                        .OnDelete(DeleteBehavior.Cascade);
+
+                    b.Navigation("Inventory");
 
                     b.Navigation("Material");
 
-                    b.Navigation("Memo");
-                });
+                    b.Navigation("Product");
 
-            modelBuilder.Entity("neotonic.Models.MemoDetailUOM", b =>
-                {
-                    b.HasOne("neotonic.Models.MemoDetail", "MemoDetail")
-                        .WithMany("UOMs")
-                        .HasForeignKey("MemoDetailId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
-
-                    b.HasOne("neotonic.Models.UOM", "Uom")
-                        .WithMany()
-                        .HasForeignKey("UOMId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
-
-                    b.Navigation("MemoDetail");
-
-                    b.Navigation("Uom");
+                    b.Navigation("TransferOrder");
                 });
 
             modelBuilder.Entity("neotonic.Models.MemoRWDetail", b =>
@@ -5583,6 +5907,57 @@ namespace neotonic.Migrations
                     b.Navigation("Uom");
 
                     b.Navigation("Worker");
+                });
+
+            modelBuilder.Entity("neotonic.Models.QuarantineOrder", b =>
+                {
+                    b.HasOne("neotonic.Models.CertificateOfAnalysis", "Certificate")
+                        .WithMany()
+                        .HasForeignKey("CertificateId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("neotonic.Models.Inventory", "Inventory")
+                        .WithMany()
+                        .HasForeignKey("InventoryId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("neotonic.Models.Material", "Material")
+                        .WithMany()
+                        .HasForeignKey("MaterialId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("neotonic.Models.Product", "Product")
+                        .WithMany()
+                        .HasForeignKey("ProductId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.Navigation("Certificate");
+
+                    b.Navigation("Inventory");
+
+                    b.Navigation("Material");
+
+                    b.Navigation("Product");
+                });
+
+            modelBuilder.Entity("neotonic.Models.QuarantineOrderLine", b =>
+                {
+                    b.HasOne("neotonic.Models.QuarantineOrder", "QuarantineOrder")
+                        .WithMany("Lines")
+                        .HasForeignKey("QuarantineOrderId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("neotonic.Models.UOM", "Uom")
+                        .WithMany()
+                        .HasForeignKey("UomId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("QuarantineOrder");
+
+                    b.Navigation("Uom");
                 });
 
             modelBuilder.Entity("neotonic.Models.RFQ", b =>
@@ -6030,6 +6405,11 @@ namespace neotonic.Migrations
                     b.Navigation("WorkOrderDetail");
                 });
 
+            modelBuilder.Entity("neotonic.Models.AcceptingOrder", b =>
+                {
+                    b.Navigation("Lines");
+                });
+
             modelBuilder.Entity("neotonic.Models.AnnualPlan", b =>
                 {
                     b.Navigation("Details");
@@ -6081,6 +6461,11 @@ namespace neotonic.Migrations
                     b.Navigation("Details");
                 });
 
+            modelBuilder.Entity("neotonic.Models.ManufacturingCertificate", b =>
+                {
+                    b.Navigation("Fields");
+                });
+
             modelBuilder.Entity("neotonic.Models.ManufacturingOrder", b =>
                 {
                     b.Navigation("ColdPressReport");
@@ -6102,16 +6487,6 @@ namespace neotonic.Migrations
                     b.Navigation("ReleaseOrders");
                 });
 
-            modelBuilder.Entity("neotonic.Models.Memo", b =>
-                {
-                    b.Navigation("Details");
-                });
-
-            modelBuilder.Entity("neotonic.Models.MemoDetail", b =>
-                {
-                    b.Navigation("UOMs");
-                });
-
             modelBuilder.Entity("neotonic.Models.MemoRWIn", b =>
                 {
                     b.Navigation("Details");
@@ -6120,6 +6495,11 @@ namespace neotonic.Migrations
             modelBuilder.Entity("neotonic.Models.Protocol", b =>
                 {
                     b.Navigation("ProtocolSteps");
+                });
+
+            modelBuilder.Entity("neotonic.Models.QuarantineOrder", b =>
+                {
+                    b.Navigation("Lines");
                 });
 
             modelBuilder.Entity("neotonic.Models.TechnicalWorkOrder", b =>

@@ -473,6 +473,7 @@ namespace neotonic.Controllers
             var order = await _context.ManufacturingOrders
                 .Include(o => o.Product)
                 .Include(o => o.ReleaseOrders).ThenInclude(r => r.TransferOrder)
+                    .ThenInclude(t => t.Lines)
                 .Include(o => o.FillingReport).ThenInclude(r => r!.Lines)
                 .FirstOrDefaultAsync(o => o.Id == id);
             if (order is null) return NotFound(new { message = "Manufacturing order not found" });
@@ -508,7 +509,8 @@ namespace neotonic.Controllers
                         Kind = UOMKinds.Product,
                         ProductId = order.ProductId,
                         Quantity = line.ProductWeight,
-                        LocationId = LocationIds.ProductsProducedQuarantine
+                        LocationId = LocationIds.ProductsProducedQuarantine,
+                        Lot = order.Lot
                     };
                     _context.UOMs.Add(productBox);
                     await _context.SaveChangesAsync();
@@ -594,7 +596,8 @@ namespace neotonic.Controllers
                         Kind = UOMKinds.Material,
                         MaterialId = order.Product.ImpurityMaterialId.Value,
                         Quantity = report.RemainingImpurityWeight,
-                        LocationId = LocationIds.ByproductsQuarantine
+                        LocationId = LocationIds.ByproductsQuarantine,
+                        Lot = order.Lot
                     };
                     _context.UOMs.Add(impurityBox);
                     await _context.SaveChangesAsync();
@@ -624,7 +627,8 @@ namespace neotonic.Controllers
                         Kind = UOMKinds.Material,
                         MaterialId = order.Product.SedimentaryMaterialId.Value,
                         Quantity = report.RemainingSedimentaryWeight,
-                        LocationId = LocationIds.ByproductsQuarantine
+                        LocationId = LocationIds.ByproductsQuarantine,
+                        Lot = order.Lot
                     };
                     _context.UOMs.Add(sedBox);
                     await _context.SaveChangesAsync();
@@ -648,7 +652,7 @@ namespace neotonic.Controllers
                 foreach (var ro in order.ReleaseOrders)
                 {
                     if (ro.TransferOrderId is null || ro.TransferOrder is null) continue;
-                    if (ro.TransferOrder.ToLocationId == LocationIds.ProductionFloor) continue;   // filling RO
+                    if (ro.TransferOrder.FromLocationId == LocationIds.FillingAccepted) continue;  // filling RO
 
                     var lineUomIds = await _context.TransferOrderLines
                         .Where(l => l.TransferOrderId == ro.TransferOrderId.Value)
@@ -676,6 +680,68 @@ namespace neotonic.Controllers
                             UserId = CurrentUserId()
                         });
                     }
+                }
+                // Unused filling material at VirtualFilling → return leftover to FillingAccepted
+                var fillingUomIds = order.ReleaseOrders
+                    .Where(ro => ro.TransferOrder != null
+                              && ro.TransferOrder.FromLocationId == LocationIds.FillingAccepted)
+                    .SelectMany(ro => ro.TransferOrder!.Lines.Select(l => l.UomId))
+                    .Distinct()
+                    .ToList();
+
+                foreach (var uomId in fillingUomIds)
+                {
+                    var u = await _context.UOMs.FirstAsync(x => x.Id == uomId);
+                    if (u.LocationId != LocationIds.VirtualFilling) continue;   // already consumed/split
+                    if (u.Quantity > 0)
+                    {
+                        var nextNumber = (await _context.UOMs.Select(x => (long?)x.Number).MaxAsync() ?? 0L) + 1;
+                        var child = new UOM
+                        {
+                            Barcode = nextNumber.ToString("D8"),
+                            Number = nextNumber,
+                            Kind = u.Kind,
+                            MaterialId = u.MaterialId,
+                            Quantity = u.Quantity,
+                            LocationId = LocationIds.FillingAccepted,
+                            ShelfId = null,
+                            ParentUomId = u.Id
+                        };
+                        _context.UOMs.Add(child);
+                        await _context.SaveChangesAsync();
+
+                        _context.StockMoves.Add(new StockMove
+                        {
+                            UomId = child.Id,
+                            FromLocationId = LocationIds.VirtualFilling,
+                            ToLocationId = LocationIds.FillingAccepted,
+                            Quantity = child.Quantity,
+                            MoveType = StockMoveTypes.Split,
+                            SourceType = StockMoveSources.ManufacturingStep,
+                            SourceId = order.Id,
+                            Reason = "Filling finished: unused filling material returned",
+                            MoveDate = DateTime.UtcNow,
+                            UserId = CurrentUserId()
+                        });
+
+                        u.Quantity = 0;
+                    }
+                    var fromLoc = u.LocationId;
+                    u.LocationId = LocationIds.Consumed;
+                    u.ShelfId = null;
+                    _context.StockMoves.Add(new StockMove
+                    {
+                        UomId = u.Id,
+                        FromLocationId = fromLoc,
+                        ToLocationId = LocationIds.Consumed,
+                        Quantity = 0.001m,
+                        MoveType = StockMoveTypes.Manual,
+                        SourceType = StockMoveSources.ManufacturingStep,
+                        SourceId = order.Id,
+                        Reason = "Filling finished: filling material consumed",
+                        MoveDate = DateTime.UtcNow,
+                        UserId = CurrentUserId()
+                    });
                 }
 
                 order.Status = ManufacturingOrderStatuses.Executed;
@@ -1212,10 +1278,15 @@ namespace neotonic.Controllers
             // Load every source box of this MO (release order lines).
             var sourceUomIds = await _context.ReleaseOrders
                 .Where(ro => ro.ManufacturingOrderId == moId && ro.TransferOrderId != null)
-                .Join(_context.TransferOrderLines,
+                .Join(_context.TransferOrders,
                       ro => ro.TransferOrderId,
+                      t => t.Id,
+                      (ro, t) => t)
+                .Where(t => t.FromLocationId == LocationIds.PreparingAccepted)
+                .Join(_context.TransferOrderLines,
+                      t => t.Id,
                       l => l.TransferOrderId,
-                      (ro, l) => l.UomId)
+                      (t, l) => l.UomId)
                 .Distinct()
                 .ToListAsync();
 

@@ -15,12 +15,12 @@ namespace neotonic.DTOs.Responses
         public string StatusNameAr { get; set; } = string.Empty;
 
         // Certificate
-        public int CertificateOfAnalysisId { get; set; }
-        public string CertificateNumber { get; set; } = string.Empty;
-        public DateTime CertificateAnalysisDate { get; set; }
-        public AnalysisResults CertificateResult { get; set; }
-        public string CertificateResultNameEn { get; set; } = string.Empty;
-        public string CertificateResultNameAr { get; set; } = string.Empty;
+        public int? CertificateOfAnalysisId { get; set; }
+        public string? CertificateNumber { get; set; }
+        public DateTime? CertificateAnalysisDate { get; set; }
+        public AnalysisResults? CertificateResult { get; set; }
+        public string? CertificateResultNameEn { get; set; }
+        public string? CertificateResultNameAr { get; set; }
 
         // Contract review + fulfilment
         public int ContractReviewId { get; set; }
