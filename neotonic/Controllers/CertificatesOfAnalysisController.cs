@@ -47,7 +47,14 @@ namespace neotonic.Controllers
 
             if (sample.SampleType == SampleTypes.Manufacturing || sample.SampleType == SampleTypes.Sedimentary)
                 return BadRequest(new { message = "Manufacturing and sedimentary samples use the manufacturing certificate flow, not the standard certificate of analysis" });
-
+            // Sample's material type check — reject filling materials
+            var materialType = sample.SampleType == SampleTypes.Supplier
+                ? sample.ContractReview?.RFQ?.Material?.MaterialType
+                : sample.Uom?.Material?.MaterialType;
+            if (materialType is not null &&
+                (materialType.NameEn.Contains("filling", StringComparison.OrdinalIgnoreCase)
+                 || materialType.NameAr.Contains("تعبئة", StringComparison.Ordinal)))
+                return BadRequest(new { message = "Filling material samples use the filling certificate flow, not the standard certificate of analysis" });
             var analysisDate = dto.AnalysisDate!.Value;
             if (analysisDate.Date < sample.SampleDate.Date)
                 return BadRequest(new { message = "Analysis date cannot be before the sample date" });

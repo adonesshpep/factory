@@ -208,33 +208,55 @@ namespace neotonic.Controllers
             if (material is null || !material.IsActive)
                 return BadRequest(new { message = "Material does not exist or is inactive" });
 
-            if (material.MaterialType.FlowId is null)
-                return BadRequest(new { message = $"Material type '{material.MaterialType.NameEn}' has no flow configured" });
+            // Filling materials are consumables — they bypass the receiving → quarantine → QA flow
+            // and land directly at Filling Accepted.
+            var isFilling = material.MaterialType.NameEn
+                               .Contains("filling", StringComparison.OrdinalIgnoreCase)
+                            || material.MaterialType.NameAr
+                               .Contains("تعبئة", StringComparison.Ordinal);
 
-            var firstStep = await _context.FlowSteps
-                .Where(fs => fs.FlowId == material.MaterialType.FlowId.Value)
-                .OrderBy(fs => fs.OrderIndex)
-                .FirstOrDefaultAsync();
-            if (firstStep is null)
-                return BadRequest(new { message = "Material type's flow has no steps" });
+            int destinationLocationId;
+            if (isFilling)
+            {
+                destinationLocationId = LocationIds.FillingQuarantine;
+            }
+            else
+            {
+                if (material.MaterialType.FlowId is null)
+                    return BadRequest(new { message = $"Material type '{material.MaterialType.NameEn}' has no flow configured" });
+
+                var firstStep = await _context.FlowSteps
+                    .Where(fs => fs.FlowId == material.MaterialType.FlowId.Value)
+                    .OrderBy(fs => fs.OrderIndex)
+                    .FirstOrDefaultAsync();
+                if (firstStep is null)
+                    return BadRequest(new { message = "Material type's flow has no steps" });
+
+                destinationLocationId = firstStep.LocationId;
+            }
 
             if (!long.TryParse(dto.Barcode.Trim(), out var parsedNumber) || parsedNumber <= 0)
                 return BadRequest(new { message = "Barcode must be a positive numeric value" });
 
             var rawBarcode = dto.Barcode.Trim();
             var barcode = rawBarcode.Length < 8 ? rawBarcode.PadLeft(8, '0') : rawBarcode;
-            var barcodeExists = await _context.UOMs.AnyAsync(u => u.Barcode == barcode);
+            var barcodeExists = await _context.UOMs
+                .AnyAsync(u => u.Kind == UOMKinds.Material && u.Barcode == barcode);
             if (barcodeExists) return Conflict(new { message = "A box with this barcode already exists" });
 
             if (dto.ShelfId.HasValue)
             {
                 var shelf = await _context.Shelves.FirstOrDefaultAsync(s => s.Id == dto.ShelfId.Value && s.IsActive);
                 if (shelf is null) return BadRequest(new { message = "Shelf does not exist or is inactive" });
-                if (shelf.LocationId != firstStep.LocationId)
+                if (shelf.LocationId != destinationLocationId)
                     return BadRequest(new { message = "Shelf does not belong to the receiving location" });
             }
-            var nextNumber = (await _context.UOMs.Select(u => (long?)u.Number).MaxAsync() ?? 0L) + 1;
-            if(nextNumber != parsedNumber)
+
+            var nextNumber = (await _context.UOMs
+              .Where(u => u.Kind == UOMKinds.Material)
+              .Select(u => (long?)u.Number)
+              .MaxAsync() ?? 0L) + 1;
+            if (nextNumber != parsedNumber)
                 return BadRequest(new { message = $"Barcode number must be the next sequential number: {nextNumber}" });
             await using var tx = await _context.Database.BeginTransactionAsync();
             try
@@ -246,7 +268,7 @@ namespace neotonic.Controllers
                     Kind = UOMKinds.Material,
                     MaterialId = material.Id,
                     Quantity = dto.Quantity,
-                    LocationId = firstStep.LocationId,
+                    LocationId = destinationLocationId,
                     ShelfId = dto.ShelfId
                 };
                 _context.UOMs.Add(box);
@@ -256,7 +278,7 @@ namespace neotonic.Controllers
                 {
                     UomId = box.Id,
                     FromLocationId = LocationIds.SupplierReturns,
-                    ToLocationId = firstStep.LocationId,
+                    ToLocationId = destinationLocationId,
                     FromShelfId = null,
                     ToShelfId = dto.ShelfId,
                     Quantity = box.Quantity,
@@ -400,7 +422,12 @@ namespace neotonic.Controllers
                 .AnyAsync();
             if (certOnPo)
                 return Conflict(new { message = "A certificate from a sample on this box is linked to a purchase order; the box cannot be removed" });
-
+            var fcOnPo = await _context.FillingCertificates
+                .Where(c => c.Sample.UomId == box.Id)
+                 .Join(_context.PurchaseOrders, c => c.Id, p => p.FillingCertificateId, (c, p) => c.Id)
+                  .AnyAsync();
+            if (fcOnPo)
+                return Conflict(new { message = "A filling certificate from a sample on this box is linked to a purchase order; the box cannot be removed" });
             await using var tx = await _context.Database.BeginTransactionAsync();
             try
             {
@@ -408,8 +435,11 @@ namespace neotonic.Controllers
                 var certs = await _context.CertificatesOfAnalysis
                     .Where(c => samples.Select(s => s.Id).Contains(c.SampleId))
                     .ToListAsync();
-
+                var fcs = await _context.FillingCertificates
+                    .Where(c => samples.Select(s => s.Id).Contains(c.SampleId))
+                    .ToListAsync();
                 _context.CertificatesOfAnalysis.RemoveRange(certs);
+                _context.FillingCertificates.RemoveRange(fcs);
                 _context.Samples.RemoveRange(samples);
 
                 var moves = await _context.StockMoves.Where(m => m.UomId == box.Id).ToListAsync();
@@ -469,19 +499,34 @@ namespace neotonic.Controllers
             if (material is null)
                 return BadRequest(new { message = "Material from RFQ does not exist" });
 
-            if (material.MaterialType.FlowId is null)
-                return BadRequest(new { message = "Material type has no flow configured" });
+            var isFilling = material.MaterialType.NameEn
+                     .Contains("filling", StringComparison.OrdinalIgnoreCase)
+                  || material.MaterialType.NameAr
+                     .Contains("تعبئة", StringComparison.Ordinal);
 
-            var firstStep = await _context.FlowSteps
-                .Where(s => s.FlowId == material.MaterialType.FlowId.Value)
-                .OrderBy(s => s.OrderIndex)
-                .FirstOrDefaultAsync();
-            if (firstStep is null)
-                return BadRequest(new { message = "Material type's flow has no steps" });
+            int destinationLocationId;
+            if (isFilling)
+            {
+                destinationLocationId = LocationIds.FillingQuarantine;
+            }
+            else
+            {
+                if (material.MaterialType.FlowId is null)
+                    return BadRequest(new { message = "Material type has no flow configured" });
+
+                var firstStep = await _context.FlowSteps
+                    .Where(s => s.FlowId == material.MaterialType.FlowId.Value)
+                    .OrderBy(s => s.OrderIndex)
+                    .FirstOrDefaultAsync();
+                if (firstStep is null)
+                    return BadRequest(new { message = "Material type's flow has no steps" });
+
+                destinationLocationId = firstStep.LocationId;
+            }
 
             var query = _context.Shelves
                 .Include(s => s.Location).ThenInclude(l => l.Inventory)
-                .Where(s => s.LocationId == firstStep.LocationId && s.IsActive);
+                .Where(s => s.LocationId == destinationLocationId && s.IsActive);
 
             if (unoccupiedOnly)
                 query = query.Where(s => !_context.UOMs.Any(u => u.ShelfId == s.Id));

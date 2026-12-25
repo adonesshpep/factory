@@ -249,8 +249,8 @@ namespace neotonic.Controllers
         private IQueryable<Sample> QueryWithIncludes() =>
             _context.Samples
                 .Include(s => s.ContractReview!).ThenInclude(cr => cr.Supplier)
-                .Include(s => s.ContractReview!).ThenInclude(cr => cr.RFQ).ThenInclude(r => r.Material)
-                .Include(s => s.Uom!).ThenInclude(u => u.Material)
+                .Include(s => s.Uom).ThenInclude(u => u!.Material).ThenInclude(m => m.MaterialType)
+                .Include(s => s.ContractReview).ThenInclude(cr => cr!.RFQ).ThenInclude(r => r.Material).ThenInclude(m => m.MaterialType)
                 .Include(s => s.ManufacturingOrder);
         private async Task<SampleResponseDto> ToResponseDto(int id)
         {

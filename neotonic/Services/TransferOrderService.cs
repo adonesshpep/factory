@@ -285,7 +285,10 @@ namespace neotonic.Services
                     }
                     else if (line.Quantity < box.Quantity)
                     {
-                        var nextNumber = (await _context.UOMs.Select(u => (long?)u.Number).MaxAsync(ct) ?? 0L) + 1;
+                        var nextNumber = (await _context.UOMs
+                            .Where(u => u.Kind == box.Kind)
+                            .Select(u => (long?)u.Number)
+                            .MaxAsync(ct) ?? 0L) + 1;
                         var child = new UOM
                         {
                             Barcode = nextNumber.ToString("D8"),
@@ -304,7 +307,7 @@ namespace neotonic.Services
 
                         box.Quantity -= line.Quantity;
 
-                        line.UomId = child.Id;   // ← THE FIX
+                        line.UomId = child.Id;   // ← THE FIX (from earlier, present — good)
 
                         _context.StockMoves.Add(new StockMove
                         {

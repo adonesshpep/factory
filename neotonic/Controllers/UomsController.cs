@@ -67,7 +67,9 @@ namespace neotonic.Controllers
             });
         }
         [HttpGet("by-barcode/{barcode}")]
-        public async Task<IActionResult> GetByBarcode(string barcode)
+        public async Task<IActionResult> GetByBarcode(
+    string barcode,
+    [FromQuery] UOMKinds? kind = null)
         {
             if (string.IsNullOrWhiteSpace(barcode))
                 return BadRequest(new { message = "Barcode is required" });
@@ -85,17 +87,30 @@ namespace neotonic.Controllers
             candidates.Add(raw);
             candidates = candidates.Distinct().ToList();
 
-            // Single query — fetch every possible match, then pick by priority.
-            var matched = await _context.UOMs
+            // Fetch every possible match (per-kind unique index means a material and a product
+            // can share a barcode). Optional kind filter disambiguates.
+            var query = _context.UOMs
                 .Include(u => u.Location).ThenInclude(l => l.Inventory)
                 .Include(u => u.Shelf).ThenInclude(s => s!.Location).ThenInclude(l => l.Inventory)
                 .Include(u => u.Material)
                 .Include(u => u.Product)
-                .Where(u => candidates.Contains(u.Barcode))
-                .ToListAsync();
+                .Where(u => candidates.Contains(u.Barcode));
 
+            if (kind.HasValue)
+                query = query.Where(u => u.Kind == kind.Value);
+
+            var matched = await query.ToListAsync();
+
+            // If more than one kind matched and no kind filter was provided, prefer Material
+            // first — matches historical behavior where "barcode" in the field was almost
+            // always a material box. If the caller wants to be sure, they pass `?kind=`.
+            // Deterministic order so concurrent requests with the same input see the same result.
             var box = candidates
-                .Select(c => matched.FirstOrDefault(b => b.Barcode == c))
+                .Select(c => matched
+                    .Where(b => b.Barcode == c)
+                    .OrderBy(b => b.Kind)   // Material (1) before Product (2)
+                    .ThenBy(b => b.Id)
+                    .FirstOrDefault())
                 .FirstOrDefault(b => b is not null);
 
             if (box is null) return NotFound(new { message = "Box not found" });
@@ -129,7 +144,17 @@ namespace neotonic.Controllers
                 dto.ActiveCertificateResultNameEn = resultEn;
                 dto.ActiveCertificateResultNameAr = resultAr;
             }
-
+            var fc = await _context.FillingCertificates
+    .Where(c => c.Sample.UomId == box.Id && c.IsActive)
+    .OrderByDescending(c => c.CreatedAt).ThenByDescending(c => c.Id)
+    .Select(c => new { c.Id, c.Number, c.MatchSpecifications })
+    .FirstOrDefaultAsync();
+            if (fc is not null)
+            {
+                dto.ActiveFillingCertificateId = fc.Id;
+                dto.ActiveFillingCertificateNumber = fc.Number.ToString();
+                dto.ActiveFillingCertificateMatchSpecifications = fc.MatchSpecifications;
+            }
             return Ok(dto);
         }
         // ---------------------------------------------------------------

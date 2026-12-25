@@ -32,8 +32,42 @@ namespace neotonic.Controllers
         [HttpPost("create")]
         public async Task<IActionResult> Create(CreatePurchaseOrderDto dto)
         {
-            var linkError = await ValidateLinksAsync(dto.ContractReviewId, dto.CertificateOfAnalysisId);
-            if (linkError is not null) return BadRequest(new { message = linkError });
+            // Load the contract review + material type so we can decide if a certificate is required.
+            var review = await _context.ContractReviews
+                .Include(c => c.RFQ).ThenInclude(r => r.Material).ThenInclude(m => m.MaterialType)
+                .FirstOrDefaultAsync(c => c.Id == dto.ContractReviewId);
+            if (review is null || !review.IsActive)
+                return BadRequest(new { message = "Contract review does not exist or is inactive" });
+
+            var isFilling = review.RFQ.Material.MaterialType.NameEn
+                               .Contains("filling", StringComparison.OrdinalIgnoreCase)
+                            || review.RFQ.Material.MaterialType.NameAr
+                               .Contains("تعبئة", StringComparison.Ordinal);
+
+            if (isFilling)
+            {
+                if (!dto.FillingCertificateId.HasValue)
+                    return BadRequest(new { message = "Filling certificate is required for filling materials" });
+                if (dto.CertificateOfAnalysisId.HasValue)
+                    return BadRequest(new { message = "Certificate of analysis is not applicable for filling materials" });
+
+                var fc = await _context.FillingCertificates
+                    .Include(c => c.Sample)
+                    .FirstOrDefaultAsync(c => c.Id == dto.FillingCertificateId.Value);
+                if (fc is null || !fc.IsActive)
+                    return BadRequest(new { message = "Filling certificate does not exist or is inactive" });
+                if (fc.Sample.ContractReviewId != dto.ContractReviewId)
+                    return BadRequest(new { message = "Filling certificate's sample does not belong to this contract review" });
+            }
+            else
+            {
+                if (!dto.CertificateOfAnalysisId.HasValue)
+                    return BadRequest(new { message = "Certificate of analysis is required for non-filling materials" });
+                if (dto.FillingCertificateId.HasValue)
+                    return BadRequest(new { message = "Filling certificate is only valid for filling materials" });
+                var linkError = await ValidateLinksAsync(dto.ContractReviewId, dto.CertificateOfAnalysisId.Value);
+                if (linkError is not null) return BadRequest(new { message = linkError });
+            }
 
             var creationDate = dto.CreationDate ?? DateTime.UtcNow;
             var deliveryDate = dto.DeliveryDate!.Value;
@@ -48,7 +82,8 @@ namespace neotonic.Controllers
                 Number = dto.Number.Trim(),
                 CreationDate = creationDate,
                 ContractReviewId = dto.ContractReviewId,
-                CertificateOfAnalysisId = dto.CertificateOfAnalysisId,
+                CertificateOfAnalysisId = dto.CertificateOfAnalysisId,   // null for filling
+                FillingCertificateId = dto.FillingCertificateId,
                 Quantity = dto.Quantity.Value,
                 DeliveryDate = deliveryDate,
                 Notes = string.IsNullOrWhiteSpace(dto.Notes) ? null : dto.Notes.Trim()
@@ -72,7 +107,6 @@ namespace neotonic.Controllers
 
             return Ok(await ToResponseDto(order.Id));
         }
-
         [Authorize(Roles = "Admin, Sales")]
         [HttpPut("update/{id}")]
         public async Task<IActionResult> Update(int id, UpdatePurchaseOrderDto dto)
@@ -95,9 +129,52 @@ namespace neotonic.Controllers
             if (order.DeliveryDate.Date <= order.CreationDate.Date)
                 return BadRequest(new { message = DateMessage });
 
-            if (dto.ContractReviewId.HasValue || dto.CertificateOfAnalysisId.HasValue)
+            // Filling vs non-filling rules
+            var review = await _context.ContractReviews
+                .Include(c => c.RFQ).ThenInclude(r => r.Material).ThenInclude(m => m.MaterialType)
+                .FirstOrDefaultAsync(c => c.Id == order.ContractReviewId);
+            if (review is null || !review.IsActive)
+                return BadRequest(new { message = "Contract review does not exist or is inactive" });
+
+            var isFilling = review.RFQ.Material.MaterialType.NameEn
+                               .Contains("filling", StringComparison.OrdinalIgnoreCase)
+                            || review.RFQ.Material.MaterialType.NameAr
+                               .Contains("تعبئة", StringComparison.Ordinal);
+
+
+
+            // reload review + material type (same as existing code) → isFilling
+            // then validate:
+            if (isFilling)
             {
-                var linkError = await ValidateLinksAsync(order.ContractReviewId, order.CertificateOfAnalysisId);
+                if (order.CertificateOfAnalysisId.HasValue)
+                    return BadRequest(new { message = "Certificate of analysis is not applicable for filling materials" });
+                if (!order.FillingCertificateId.HasValue)
+                    return BadRequest(new { message = "Filling certificate is required for filling materials" });
+                var fc = await _context.FillingCertificates.Include(c => c.Sample)
+                    .FirstOrDefaultAsync(c => c.Id == order.FillingCertificateId.Value);
+                if (fc is null || !fc.IsActive)
+                    return BadRequest(new { message = "Filling certificate does not exist or is inactive" });
+                if (fc.Sample.ContractReviewId != order.ContractReviewId)
+                    return BadRequest(new { message = "Filling certificate's sample does not belong to this contract review" });
+            }
+            else
+            {
+                if (order.FillingCertificateId.HasValue)
+                    return BadRequest(new { message = "Filling certificate is only valid for filling materials" });
+                if (!order.CertificateOfAnalysisId.HasValue)
+                    return BadRequest(new { message = "Certificate of analysis is required for non-filling materials" });
+                if (dto.ContractReviewId.HasValue || dto.CertificateOfAnalysisId.HasValue)
+                {
+                    var linkError = await ValidateLinksAsync(order.ContractReviewId, order.CertificateOfAnalysisId.Value);
+                    if (linkError is not null) return BadRequest(new { message = linkError });
+                }
+            }
+            // Re-validate links only when something relevant changed AND a cert is set
+            if ((dto.ContractReviewId.HasValue || dto.CertificateOfAnalysisId.HasValue)
+                && order.CertificateOfAnalysisId.HasValue)
+            {
+                var linkError = await ValidateLinksAsync(order.ContractReviewId, order.CertificateOfAnalysisId.Value);
                 if (linkError is not null) return BadRequest(new { message = linkError });
             }
 
@@ -209,8 +286,9 @@ namespace neotonic.Controllers
             return Ok(new { message = "Purchase order deleted successfully" });
         }
 
-        private async Task<string?> ValidateLinksAsync(int contractReviewId, int certificateId)
+        private async Task<string?> ValidateLinksAsync(int contractReviewId, int? certificateId)
         {
+            if (!certificateId.HasValue) return null;
             var review = await _context.ContractReviews.FindAsync(contractReviewId);
             if (review is null || !review.IsActive)
                 return "Contract review does not exist or is inactive";
@@ -249,6 +327,7 @@ namespace neotonic.Controllers
             _context.PurchaseOrders
                 .Include(p => p.CertificateOfAnalysis).ThenInclude(c => c.Sample)
                 .Include(p => p.ContractReview).ThenInclude(r => r.Supplier)
+                .Include(p => p.FillingCertificate)
                 .Include(p => p.ContractReview).ThenInclude(r => r.RFQ).ThenInclude(rfq => rfq.Material);
 
         private async Task<PurchaseOrderResponseDto> ToResponseDto(int id)
@@ -263,10 +342,8 @@ namespace neotonic.Controllers
             var review = p.ContractReview;
             var rfq = review.RFQ;
             var m = rfq.Material;
-            var certificate = p.CertificateOfAnalysis;
-            var (statusAr, statusEn) = p.Status.GetBilingualNames();
-            var (resultAr, resultEn) = certificate.Result.GetBilingualNames();
             var cert = p.CertificateOfAnalysis;
+            var (statusAr, statusEn) = p.Status.GetBilingualNames();
 
             return new PurchaseOrderResponseDto
             {
@@ -280,13 +357,17 @@ namespace neotonic.Controllers
                 StatusNameEn = statusEn,
                 StatusNameAr = statusAr,
 
-                
                 CertificateOfAnalysisId = p.CertificateOfAnalysisId,
                 CertificateNumber = cert?.Number ?? string.Empty,
                 CertificateAnalysisDate = cert?.AnalysisDate,
                 CertificateResult = cert?.Result,
                 CertificateResultNameEn = cert is not null ? cert.Result.GetBilingualNames().En : null,
                 CertificateResultNameAr = cert is not null ? cert.Result.GetBilingualNames().Ar : null,
+
+
+                FillingCertificateId = p.FillingCertificateId,
+                FillingCertificateNumber = p.FillingCertificate != null ? p.FillingCertificate.Number.ToString() : null,
+                FillingCertificateMatchSpecifications = p.FillingCertificate != null ? p.FillingCertificate.MatchSpecifications : null,
 
                 ContractReviewId = review.Id,
                 ContractReviewNumber = review.Number,

@@ -21,6 +21,10 @@ namespace neotonic.DTOs.Responses
         public AnalysisResults? CertificateResult { get; set; }
         public string? CertificateResultNameEn { get; set; }
         public string? CertificateResultNameAr { get; set; }
+        // filling certificate
+        public int? FillingCertificateId { get; set; }
+        public string? FillingCertificateNumber { get; set; }
+        public bool? FillingCertificateMatchSpecifications { get; set; }
 
         // Contract review + fulfilment
         public int ContractReviewId { get; set; }

@@ -16,7 +16,7 @@ namespace neotonic.DTOs.Responses
         public int? ProtocolId { get; set; }
         public string Lot { get; set; } = string.Empty;
         public decimal QuantityToManufacture { get; set; }
-
+        public List<ProducedProductDto> ProducedProducts { get; set; } = new();
         public int FillingMaterialId { get; set; }
         public string FillingMaterialNumber { get; set; } = string.Empty;
         public string FillingMaterialNameEn { get; set; } = string.Empty;

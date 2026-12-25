@@ -8,12 +8,12 @@ namespace neotonic.Helpers
         // Applies the loss by splitting off a Scrap child. Parent keeps the reduced quantity.
         // ACTIVE STRATEGY. The alternative (direct quantity modification) is commented out below.
         public static async Task ApplyLossAsync(
-            this AppDbContext context,
-            UOM box,
-            decimal afterWeight,
-            string reason,
-            string userId,
-            CancellationToken ct = default)
+     this AppDbContext context,
+     UOM box,
+     decimal afterWeight,
+     string reason,
+     string userId,
+     CancellationToken ct = default)
         {
             if (afterWeight < 0)
                 throw new InvalidOperationException("After weight cannot be negative");
@@ -24,7 +24,10 @@ namespace neotonic.Helpers
 
             var lossQuantity = box.Quantity - afterWeight;
 
-            var nextNumber = (await context.UOMs.Select(u => (long?)u.Number).MaxAsync(ct) ?? 0L) + 1;
+            var nextNumber = (await context.UOMs
+                .Where(u => u.Kind == box.Kind)
+                .Select(u => (long?)u.Number)
+                .MaxAsync(ct) ?? 0L) + 1;
 
             var scrapChild = new UOM
             {
@@ -62,27 +65,6 @@ namespace neotonic.Helpers
                 UserId = userId
             });
             await context.SaveChangesAsync(ct);
-
-            // ---------- ALTERNATIVE (commented out): direct quantity modification ----------
-            // Uncomment and remove the block above if PM picks this strategy later.
-            //
-            // box.Quantity = afterWeight;
-            // context.StockMoves.Add(new StockMove
-            // {
-            //     UomId = box.Id,
-            //     FromLocationId = box.LocationId,
-            //     ToLocationId = box.LocationId,
-            //     FromShelfId = box.ShelfId,
-            //     ToShelfId = box.ShelfId,
-            //     Quantity = lossQuantity,
-            //     MoveType = StockMoveTypes.Manual,
-            //     SourceType = StockMoveSources.None,
-            //     SourceId = null,
-            //     Reason = reason,
-            //     MoveDate = DateTime.UtcNow,
-            //     UserId = userId
-            // });
-            // await context.SaveChangesAsync(ct);
         }
     }
 }

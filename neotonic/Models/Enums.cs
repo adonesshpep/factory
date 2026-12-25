@@ -89,6 +89,7 @@ namespace neotonic.Models
         [Description("أمر تعبئة|Filling order")] FillingOrder = 5,
         [Description("أمر قبول|Accepting order")] AcceptingOrder = 6,
         [Description("أمر حجر|Quarantine order")] QuarantineOrder = 7,
+        [Description("شهادة تعبئة|Filling certificate")] FillingCertificate = 8,
     }
     public enum SampleTypes
     {
@@ -231,5 +232,27 @@ namespace neotonic.Models
         [Description("جديد|New")] New = 1,
         [Description("تم|Done")] Done = 2,
         [Description("منفذ|Executed")] Executed = 3
+    }
+    public enum NumberingEntities
+    {
+        ManufacturingOrder = 1,
+        FillingOrder = 2,
+        ReleaseOrder = 3,
+        AcceptingOrder = 4,
+        QuarantineOrder = 5,
+        MemoOut = 6,
+        MemoRWIn = 7,
+        TechnicalWorkOrder = 8,
+        ManufacturingCertificate = 9,
+        PreparingOrder = 10,
+        ScrapOrder = 11,
+        SupplierReturnOrder = 12,
+        AnnualPlan = 13,
+        RFQ = 14,
+        ContractReview = 15,
+        PurchaseOrder = 16,
+        CertificateOfAnalysis = 17,
+        ScaleEqualization = 18,
+        CleaningRequest = 19,
     }
 }

@@ -14,6 +14,10 @@ namespace neotonic.DTOs.Responses
         public string? MaterialNameEn { get; set; }
         public string? MaterialNameAr { get; set; }
 
+        public int? ActiveFillingCertificateId { get; set; }
+        public string? ActiveFillingCertificateNumber { get; set; }
+        public bool? ActiveFillingCertificateMatchSpecifications { get; set; }
+
         public int? ProductId { get; set; }
         public string? ProductNumber { get; set; }
         public string? ProductNameEn { get; set; }

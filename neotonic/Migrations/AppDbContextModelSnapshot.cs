@@ -23,6 +23,8 @@ namespace neotonic.Migrations
 
             modelBuilder.HasSequence("accepting_order_number_seq");
 
+            modelBuilder.HasSequence("filling_certificate_number_seq");
+
             modelBuilder.HasSequence("filling_order_number_seq");
 
             modelBuilder.HasSequence("manufacturing_certificate_number_seq");
@@ -1190,6 +1192,56 @@ namespace neotonic.Migrations
                     b.ToTable("drying_reports");
                 });
 
+            modelBuilder.Entity("neotonic.Models.FillingCertificate", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime2")
+                        .HasColumnName("created_at");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("bit")
+                        .HasColumnName("is_active");
+
+                    b.Property<bool?>("MatchSpecifications")
+                        .HasColumnType("bit")
+                        .HasColumnName("match_specifications");
+
+                    b.Property<string>("Notes")
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)")
+                        .HasColumnName("notes");
+
+                    b.Property<long>("Number")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasColumnName("number")
+                        .HasDefaultValueSql("NEXT VALUE FOR filling_certificate_number_seq");
+
+                    b.Property<int>("SampleId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("UserId")
+                        .IsRequired()
+                        .HasMaxLength(450)
+                        .HasColumnType("nvarchar(450)")
+                        .HasColumnName("user_id");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex(new[] { "Number" }, "ix_filling_certificates_number")
+                        .IsUnique();
+
+                    b.HasIndex(new[] { "SampleId" }, "ix_filling_certificates_sample");
+
+                    b.ToTable("filling_certificates");
+                });
+
             modelBuilder.Entity("neotonic.Models.FillingOrder", b =>
                 {
                     b.Property<int>("Id")
@@ -1458,8 +1510,7 @@ namespace neotonic.Migrations
 
                     b.HasIndex("ProductUomId");
 
-                    b.HasIndex(new[] { "FillingReportId", "FillingMaterialUomId" }, "ix_filling_report_lines_report_uom")
-                        .IsUnique();
+                    b.HasIndex(new[] { "FillingReportId", "FillingMaterialUomId" }, "ix_filling_report_lines_report_uom");
 
                     b.ToTable("filling_report_lines");
                 });
@@ -3394,7 +3445,7 @@ namespace neotonic.Migrations
 
                     SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
 
-                    b.Property<int>("CertificateOfAnalysisId")
+                    b.Property<int?>("CertificateOfAnalysisId")
                         .HasColumnType("int");
 
                     b.Property<int>("ContractReviewId")
@@ -3407,6 +3458,9 @@ namespace neotonic.Migrations
                     b.Property<DateTime>("DeliveryDate")
                         .HasColumnType("datetime2")
                         .HasColumnName("delivery_date");
+
+                    b.Property<int?>("FillingCertificateId")
+                        .HasColumnType("int");
 
                     b.Property<bool>("IsActive")
                         .HasColumnType("bit")
@@ -3436,6 +3490,8 @@ namespace neotonic.Migrations
                     b.HasIndex("CertificateOfAnalysisId");
 
                     b.HasIndex("ContractReviewId");
+
+                    b.HasIndex("FillingCertificateId");
 
                     b.HasIndex(new[] { "Number" }, "ix_purchase_orders_number")
                         .IsUnique();
@@ -4625,15 +4681,15 @@ namespace neotonic.Migrations
 
                     b.HasIndex("ShelfId", "LocationId");
 
-                    b.HasIndex(new[] { "Barcode" }, "ix_uoms_barcode")
+                    b.HasIndex(new[] { "Barcode", "Kind" }, "ix_uoms_barcode_kind")
+                        .IsUnique();
+
+                    b.HasIndex(new[] { "Kind", "Number" }, "ix_uoms_kind_number")
                         .IsUnique();
 
                     b.HasIndex(new[] { "LocationId", "MaterialId" }, "ix_uoms_location_material");
 
                     b.HasIndex(new[] { "LocationId", "ProductId" }, "ix_uoms_location_product");
-
-                    b.HasIndex(new[] { "Number" }, "ix_uoms_number")
-                        .IsUnique();
 
                     b.HasIndex(new[] { "ParentUomId" }, "ix_uoms_parent_uom");
 
@@ -5273,6 +5329,17 @@ namespace neotonic.Migrations
                     b.Navigation("Worker");
                 });
 
+            modelBuilder.Entity("neotonic.Models.FillingCertificate", b =>
+                {
+                    b.HasOne("neotonic.Models.Sample", "Sample")
+                        .WithMany()
+                        .HasForeignKey("SampleId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Sample");
+                });
+
             modelBuilder.Entity("neotonic.Models.FillingOrder", b =>
                 {
                     b.HasOne("neotonic.Models.Material", "FillingMaterial")
@@ -5860,8 +5927,7 @@ namespace neotonic.Migrations
                     b.HasOne("neotonic.Models.CertificateOfAnalysis", "CertificateOfAnalysis")
                         .WithMany()
                         .HasForeignKey("CertificateOfAnalysisId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
+                        .OnDelete(DeleteBehavior.Restrict);
 
                     b.HasOne("neotonic.Models.ContractReview", "ContractReview")
                         .WithMany()
@@ -5869,9 +5935,16 @@ namespace neotonic.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
+                    b.HasOne("neotonic.Models.FillingCertificate", "FillingCertificate")
+                        .WithMany()
+                        .HasForeignKey("FillingCertificateId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.Navigation("CertificateOfAnalysis");
 
                     b.Navigation("ContractReview");
+
+                    b.Navigation("FillingCertificate");
                 });
 
             modelBuilder.Entity("neotonic.Models.PurificationReport", b =>

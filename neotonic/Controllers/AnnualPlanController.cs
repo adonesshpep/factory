@@ -396,6 +396,7 @@ namespace neotonic.Controllers
         }
 
         [HttpGet("{id}/purchaseorders")]
+       
         public async Task<IActionResult> GetPurchaseOrders(int id, [FromQuery] int page = 1, [FromQuery] int pageSize = 20)
         {
             if (page < 1) page = 1;
@@ -406,7 +407,8 @@ namespace neotonic.Controllers
 
             var query = _context.PurchaseOrders
                 .Where(p => p.ContractReview.RFQ.AnnualPlanID == id)
-                .Include(p => p.CertificateOfAnalysis).ThenInclude(c => c.Sample)
+                .Include(p => p.CertificateOfAnalysis).ThenInclude(c => c!.Sample)
+                .Include(p => p.FillingCertificate)
                 .Include(p => p.ContractReview).ThenInclude(r => r.Supplier)
                 .Include(p => p.ContractReview).ThenInclude(r => r.RFQ).ThenInclude(rfq => rfq.Material)
                 .OrderByDescending(p => p.CreationDate).ThenByDescending(p => p.Id);
@@ -423,9 +425,8 @@ namespace neotonic.Controllers
                     var m = review.RFQ.Material;
                     var cert = o.CertificateOfAnalysis;
                     var (statusAr, statusEn) = o.Status.GetBilingualNames();
-                    var (resAr, resEn) = cert.Result.GetBilingualNames();
                     var f = fulfilled.GetValueOrDefault(o.ContractReviewId, 0m);
-           
+
                     return new PurchaseOrderResponseDto
                     {
                         Id = o.Id,
@@ -433,14 +434,23 @@ namespace neotonic.Controllers
                         CreationDate = o.CreationDate,
                         DeliveryDate = o.DeliveryDate,
                         Quantity = o.Quantity,
-                        CertificateOfAnalysisId = cert.Id,
-                        
-                        CertificateOfAnalysisId = cert.Id,
+
+                        Status = o.Status,
+                        StatusNameEn = statusEn,
+                        StatusNameAr = statusAr,
+
+                        CertificateOfAnalysisId = o.CertificateOfAnalysisId,
                         CertificateNumber = cert?.Number ?? string.Empty,
                         CertificateAnalysisDate = cert?.AnalysisDate,
                         CertificateResult = cert?.Result,
                         CertificateResultNameEn = cert is not null ? cert.Result.GetBilingualNames().En : null,
                         CertificateResultNameAr = cert is not null ? cert.Result.GetBilingualNames().Ar : null,
+
+
+                        FillingCertificateId = o.FillingCertificateId,
+                        FillingCertificateNumber = o.FillingCertificate != null ? o.FillingCertificate.Number.ToString() : null,
+                        FillingCertificateMatchSpecifications = o.FillingCertificate != null ? o.FillingCertificate.MatchSpecifications : null,
+
                         ContractReviewId = review.Id,
                         ContractReviewNumber = review.Number,
                         ContractReviewQuantity = review.Quantity,
@@ -448,14 +458,17 @@ namespace neotonic.Controllers
                         ContractReviewRemainingQuantity = Math.Max(0, review.Quantity - f),
                         ContractReviewFulfillmentPercentage = ContractReviewFulfillment.Percentage(f, review.Quantity),
                         ContractReviewIsFulfilled = f >= review.Quantity,
+
                         SupplierId = review.SupplierId,
                         SupplierNumber = review.Supplier.SupplierNumber,
                         SupplierNameEn = review.Supplier.NameEn,
                         SupplierNameAr = review.Supplier.NameAr,
+
                         MaterialId = m.Id,
                         MaterialNumber = m.MaterialNumber,
                         MaterialNameEn = m.NameEn,
                         MaterialNameAr = m.NameAr,
+
                         Notes = o.Notes,
                         IsActive = o.IsActive
                     };

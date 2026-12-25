@@ -11,8 +11,8 @@ using System.ComponentModel.DataAnnotations.Schema;
 namespace neotonic.Models
 {
     [Table("uoms")]
-    [Index(nameof(Barcode), IsUnique = true, Name = "ix_uoms_barcode")]
-    [Index(nameof(Number), IsUnique = true, Name = "ix_uoms_number")]
+    [Index(nameof(Barcode), nameof(Kind), IsUnique = true, Name = "ix_uoms_barcode_kind")]
+    [Index(nameof(Kind), nameof(Number), IsUnique = true, Name = "ix_uoms_kind_number")]
     [Index(nameof(LocationId), nameof(MaterialId), Name = "ix_uoms_location_material")]
     [Index(nameof(LocationId), nameof(ProductId), Name = "ix_uoms_location_product")]
     [Index(nameof(ParentUomId), Name = "ix_uoms_parent_uom")]

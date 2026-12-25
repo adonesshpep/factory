@@ -452,7 +452,10 @@ namespace neotonic.Controllers
             try
             {
                 // Split child to Scrap
-                var nextNumber = (await _context.UOMs.Select(u => (long?)u.Number).MaxAsync() ?? 0L) + 1;
+                var nextNumber = (await _context.UOMs
+       .Where(u => u.Kind == box.Kind)
+       .Select(u => (long?)u.Number)
+       .MaxAsync() ?? 0L) + 1;
                 var scrapChild = new UOM
                 {
                     Barcode = nextNumber.ToString("D8"),
@@ -520,6 +523,7 @@ namespace neotonic.Controllers
             var order = await _context.FillingOrders
                 .Include(o => o.SellableProduct)
                 .Include(o => o.ReleaseOrders).ThenInclude(r => r.TransferOrder)
+    .ThenInclude(t => t.Lines)
                 .Include(o => o.Fills).ThenInclude(f => f.BigUom)   // ← add the .ThenInclude
                 .FirstOrDefaultAsync(o => o.Id == id);
             if (order is null) return NotFound(new { message = "Filling order not found" });
@@ -536,7 +540,10 @@ namespace neotonic.Controllers
                 // Create output UOMs (one per fill)
                 foreach (var fill in order.Fills)
                 {
-                    var nextNumber = (await _context.UOMs.Select(u => (long?)u.Number).MaxAsync() ?? 0L) + 1;
+                    var nextNumber = (await _context.UOMs
+    .Where(u => u.Kind == UOMKinds.Product)
+    .Select(u => (long?)u.Number)
+    .MaxAsync() ?? 0L) + 1;
                     var outputUom = new UOM
                     {
                         Barcode = nextNumber.ToString("D8"),
@@ -569,20 +576,20 @@ namespace neotonic.Controllers
                     fill.OutputUomId = outputUom.Id;
                 }
 
-                // Big UOMs: Qty=0 → Consumed, Qty>0 → back to ProductsProduced
+                // Big UOMs: Qty=0 → Consumed; Qty>0 → back to ProductsProducedAccepted
                 var bigIds = order.ReleaseOrders
-                   .Where(r => r.TransferOrder != null && r.TransferOrder.Kind == UOMKinds.Product)
-                   .SelectMany(r => r.TransferOrder!.Lines.Select(l => l.UomId))
-                   .Distinct()
-                   .ToList();
+                    .Where(r => r.TransferOrder != null && r.TransferOrder.Kind == UOMKinds.Product)
+                    .SelectMany(r => r.TransferOrder!.Lines.Select(l => l.UomId))
+                    .Distinct()
+                    .ToList();
 
                 foreach (var bigId in bigIds)
                 {
                     var big = await _context.UOMs.FirstAsync(u => u.Id == bigId);
                     var fromLoc = big.LocationId;
                     var targetLoc = big.Quantity > 0
-      ? LocationIds.ProductsProducedAccepted      // was ProductsProducedQuarantine
-      : LocationIds.Consumed;
+                        ? LocationIds.ProductsProducedAccepted
+                        : LocationIds.Consumed;
                     big.LocationId = targetLoc;
                     big.ShelfId = null;
 
@@ -601,12 +608,69 @@ namespace neotonic.Controllers
                         MoveDate = DateTime.UtcNow,
                         UserId = userId
                     });
+
+                    // NEW — if fully consumed, return the container(s) (gallon(s)) to FillingAccepted.
+                    // Trace: bigUom → FillingReportLine (ProductUomId = bigUom.Id) →
+                    //        FillingMaterialUomId (the gallon box) + count of lines = gallons used.
+                    if (targetLoc == LocationIds.Consumed)
+                    {
+                        var containerLines = await _context.FillingReportLines
+                            .Where(frl => frl.ProductUomId == bigId)
+                            .ToListAsync();
+
+                        // Group by gallon-box — each line = one gallon used from that box
+                        foreach (var g in containerLines.GroupBy(frl => frl.FillingMaterialUomId))
+                        {
+                            var originalContainer = await _context.UOMs
+                                .FirstOrDefaultAsync(u => u.Id == g.Key);
+                            if (originalContainer is null) continue;
+
+                            var gallonsUsed = g.Count();   // 1 line = 1 fill = 1 gallon
+
+                            var nextNumber = (await _context.UOMs
+                                .Where(u => u.Kind == UOMKinds.Material)
+                                .Select(u => (long?)u.Number)
+                                .MaxAsync() ?? 0L) + 1;
+
+                            var returnedContainer = new UOM
+                            {
+                                Barcode = nextNumber.ToString("D8"),
+                                Number = nextNumber,
+                                Kind = UOMKinds.Material,
+                                MaterialId = originalContainer.MaterialId,
+                                Lot = originalContainer.Lot,
+                                Quantity = gallonsUsed,
+                                LocationId = LocationIds.FillingAccepted,
+                                ShelfId = null,
+                                ParentUomId = originalContainer.Id
+                            };
+                            _context.UOMs.Add(returnedContainer);
+                            await _context.SaveChangesAsync();
+
+                            _context.StockMoves.Add(new StockMove
+                            {
+                                UomId = returnedContainer.Id,
+                                FromLocationId = LocationIds.Consumed,
+                                ToLocationId = LocationIds.FillingAccepted,
+                                FromShelfId = null,
+                                ToShelfId = null,
+                                Quantity = returnedContainer.Quantity,
+                                MoveType = StockMoveTypes.Manual,
+                                SourceType = StockMoveSources.FillingOrder,
+                                SourceId = order.Id,
+                                Reason = "Filling order: container returned",
+                                MoveDate = DateTime.UtcNow,
+                                UserId = userId
+                            });
+                        }
+                    }
                 }
 
                 // Filling-material UOMs: Qty=0 → Consumed, Qty>0 → split child to FillingAccepted + parent Consumed
                 var fillUomIds = order.ReleaseOrders
-                    .Where(r => r.TransferOrder != null && r.TransferOrder.Kind == UOMKinds.Material)
-                    .SelectMany(r => r.TransferOrder!.Lines.Select(l => l.UomId))
+                    .Where(ro => ro.TransferOrder != null
+                              && ro.TransferOrder.FromLocationId == LocationIds.FillingAccepted)
+                    .SelectMany(ro => ro.TransferOrder!.Lines.Select(l => l.UomId))
                     .Distinct()
                     .ToList();
 
@@ -617,7 +681,10 @@ namespace neotonic.Controllers
 
                     if (uom.Quantity > 0)
                     {
-                        var nextNumber = (await _context.UOMs.Select(u => (long?)u.Number).MaxAsync() ?? 0L) + 1;
+                        var nextNumber = (await _context.UOMs
+      .Where(u => u.Kind == UOMKinds.Material)
+      .Select(u => (long?)u.Number)
+      .MaxAsync() ?? 0L) + 1;
                         var child = new UOM
                         {
                             Barcode = nextNumber.ToString("D8"),

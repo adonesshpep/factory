@@ -239,7 +239,10 @@ namespace neotonic.Controllers
                     else
                     {
                         // Split: partial accept
-                        var nextNumber = (await _context.UOMs.Select(u => (long?)u.Number).MaxAsync() ?? 0L) + 1;
+                        var nextNumber = (await _context.UOMs
+                            .Where(u => u.Kind == box.Kind)
+                            .Select(u => (long?)u.Number)
+                            .MaxAsync() ?? 0L) + 1;
                         var child = new UOM
                         {
                             Barcode = nextNumber.ToString("D8"),

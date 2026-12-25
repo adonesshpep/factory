@@ -217,6 +217,7 @@ namespace neotonic.Controllers
                 .Include(o => o.TransferOrder!).ThenInclude(t => t.FromLocation)
                 .Include(o => o.TransferOrder!).ThenInclude(t => t.ToLocation)
                 .Include(o => o.TransferOrder!).ThenInclude(t => t.Material)
+                .Include(o => o.TransferOrder!).ThenInclude(t => t.Product)   // ← add this line
                 .Include(o => o.TransferOrder!).ThenInclude(t => t.Lines).ThenInclude(l => l.Uom)
                 .OrderByDescending(o => o.OrderDate).ThenByDescending(o => o.Id);
 
@@ -293,6 +294,7 @@ namespace neotonic.Controllers
                 .Include(o => o.TransferOrder!).ThenInclude(t => t.FromLocation)
                 .Include(o => o.TransferOrder!).ThenInclude(t => t.ToLocation)
                 .Include(o => o.TransferOrder!).ThenInclude(t => t.Material)
+                .Include(o => o.TransferOrder!).ThenInclude(t => t.Product)   // ← add this line
                 .Include(o => o.TransferOrder!).ThenInclude(t => t.Lines).ThenInclude(l => l.Uom).ThenInclude(u => u.Shelf).ThenInclude(s => s!.Location).ThenInclude(l => l.Inventory)
                 .FirstAsync(o => o.Id == id);
             return ToDto(order);
@@ -316,9 +318,13 @@ namespace neotonic.Controllers
         private static TransferOrderResponseDto ToTransferDto(TransferOrder t)
         {
             var (statusAr, statusEn) = t.Status.GetBilingualNames();
+            var (kindAr, kindEn) = t.Kind.GetBilingualNames();
             return new TransferOrderResponseDto
             {
                 Id = t.Id,
+                Kind = t.Kind,
+                KindNameEn = kindEn,
+                KindNameAr = kindAr,
                 FromLocationId = t.FromLocationId,
                 FromLocationCode = t.FromLocation?.Code ?? string.Empty,
                 ToLocationId = t.ToLocationId,
@@ -327,6 +333,10 @@ namespace neotonic.Controllers
                 MaterialNumber = t.Material?.MaterialNumber ?? string.Empty,
                 MaterialNameEn = t.Material?.NameEn ?? string.Empty,
                 MaterialNameAr = t.Material?.NameAr ?? string.Empty,
+                ProductId = t.ProductId,
+                ProductNumber = t.Product?.ProductNumber ?? string.Empty,
+                ProductNameEn = t.Product?.NameEn ?? string.Empty,
+                ProductNameAr = t.Product?.NameAr ?? string.Empty,
                 Quantity = t.Quantity,
                 SatisfiedQuantity = t.Lines.Sum(l => l.Quantity),
                 Status = t.Status,

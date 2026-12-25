@@ -77,11 +77,16 @@ namespace neotonic.Controllers
                 return BadRequest(new { message = $"Materials do not exist or are inactive: {string.Join(", ", invalidIds)}" });
 
             var i2Availability = await GetAvailableAsync(materialIds, LocationIds.PreparingAccepted);
+            var byprodAvailability = await GetAvailableAsync(materialIds, LocationIds.ByproductsAccepted);
+
             foreach (var line in dto.MaterialLines)
             {
-                var available = i2Availability.GetValueOrDefault(line.MaterialId, 0m);
+                var atI2 = i2Availability.GetValueOrDefault(line.MaterialId, 0m);
+                var atByprod = byprodAvailability.GetValueOrDefault(line.MaterialId, 0m);
+                var available = atI2 > 0 ? atI2 : atByprod;
+
                 if (line.Quantity > available)
-                    return BadRequest(new { message = $"Material {line.MaterialId} has only {available} available in I2 Accepted (requested {line.Quantity})" });
+                    return BadRequest(new { message = $"Material {line.MaterialId} has only {available} available (requested {line.Quantity})" });
             }
 
             var fillingAvailability = (await GetAvailableAsync(new[] { filling.Id }, LocationIds.FillingAccepted))
@@ -130,9 +135,14 @@ namespace neotonic.Controllers
                 // Create one release order (with transfer order) per I2 material line.
                 foreach (var line in order.MaterialLines)
                 {
+                    var atI2 = i2Availability.GetValueOrDefault(line.MaterialId, 0m);
+                    var fromLocationId = atI2 > 0
+                        ? LocationIds.PreparingAccepted
+                        : LocationIds.ByproductsAccepted;
+
                     var transfer = await _transfer.CreateAsync(
-                        LocationIds.PreparingAccepted,
-                        firstVLocation.Id,               // was LocationIds.ProductionFloor
+                        fromLocationId,
+                        firstVLocation.Id,
                         line.MaterialId,
                         line.Quantity,
                         allowOffFlowDestination: true);
@@ -143,7 +153,6 @@ namespace neotonic.Controllers
                         TransferOrderId = transfer.Id
                     });
                 }
-
                 // Plus one release order for the filling material.
                 var fillingTransfer = await _transfer.CreateAsync(
                     LocationIds.FillingAccepted,
@@ -427,20 +436,15 @@ namespace neotonic.Controllers
                     throw new InvalidOperationException(
                         $"Only {report2.RemainingProductWeight} product weight remains");
 
-                var line = await _context.FillingReportLines
-                    .FirstOrDefaultAsync(l => l.FillingReportId == report2.Id
-                                              && l.FillingMaterialUomId == box.Id);
-                if (line is null)
+                // NEW — always create a fresh line
+                var line = new FillingReportLine
                 {
-                    line = new FillingReportLine
-                    {
-                        FillingReportId = report2.Id,
-                        FillingMaterialUomId = box.Id
-                    };
-                    _context.FillingReportLines.Add(line);
-                }
+                    FillingReportId = report2.Id,
+                    FillingMaterialUomId = box.Id,
+                    ProductWeight = dto.ProductWeight
+                };
+                _context.FillingReportLines.Add(line);
 
-                line.ProductWeight += dto.ProductWeight;
                 report2.RemainingProductWeight -= dto.ProductWeight;
                 box.Quantity -= 1;
 
@@ -471,11 +475,12 @@ namespace neotonic.Controllers
         public async Task<IActionResult> FinishFilling(int id)
         {
             var order = await _context.ManufacturingOrders
-                .Include(o => o.Product)
-                .Include(o => o.ReleaseOrders).ThenInclude(r => r.TransferOrder)
-                    .ThenInclude(t => t.Lines)
-                .Include(o => o.FillingReport).ThenInclude(r => r!.Lines)
-                .FirstOrDefaultAsync(o => o.Id == id);
+              .Include(o => o.Product)
+              .Include(o => o.ReleaseOrders).ThenInclude(r => r.TransferOrder)
+                  .ThenInclude(t => t.Lines)
+              .Include(o => o.FillingReport).ThenInclude(r => r!.Lines)
+                  .ThenInclude(l => l.ProductUom).ThenInclude(u => u!.Location)   // ← new
+              .FirstOrDefaultAsync(o => o.Id == id);
             if (order is null) return NotFound(new { message = "Manufacturing order not found" });
             if (order.Status != ManufacturingOrderStatuses.InProgress)
                 return Conflict(new { message = "Finish-Filling requires the order to be InProgress" });
@@ -504,8 +509,8 @@ namespace neotonic.Controllers
                     // Create product UOM.
                     var productBox = new UOM
                     {
-                        Barcode = await AllocateBarcodeAsync(),
-                        Number = await AllocateUomNumberAsync(),
+                        Barcode = await AllocateBarcodeAsync(UOMKinds.Product),
+                        Number = await AllocateUomNumberAsync(UOMKinds.Product),
                         Kind = UOMKinds.Product,
                         ProductId = order.ProductId,
                         Quantity = line.ProductWeight,
@@ -538,8 +543,8 @@ namespace neotonic.Controllers
                         // Remaining units go back to Filling Accepted as a split child.
                         var child = new UOM
                         {
-                            Barcode = await AllocateBarcodeAsync(),
-                            Number = await AllocateUomNumberAsync(),
+                            Barcode = await AllocateBarcodeAsync(UOMKinds.Material),   // was ()
+                            Number = await AllocateUomNumberAsync(UOMKinds.Material),  // was ()
                             Kind = UOMKinds.Material,
                             MaterialId = fillBox.MaterialId,
                             Quantity = fillBox.Quantity,
@@ -591,8 +596,8 @@ namespace neotonic.Controllers
                 {
                     var impurityBox = new UOM
                     {
-                        Barcode = await AllocateBarcodeAsync(),
-                        Number = await AllocateUomNumberAsync(),
+                        Barcode = await AllocateBarcodeAsync(UOMKinds.Material),
+                        Number = await AllocateUomNumberAsync(UOMKinds.Material),
                         Kind = UOMKinds.Material,
                         MaterialId = order.Product.ImpurityMaterialId.Value,
                         Quantity = report.RemainingImpurityWeight,
@@ -622,8 +627,8 @@ namespace neotonic.Controllers
                 {
                     var sedBox = new UOM
                     {
-                        Barcode = await AllocateBarcodeAsync(),
-                        Number = await AllocateUomNumberAsync(),
+                        Barcode = await AllocateBarcodeAsync(UOMKinds.Material),
+                        Number = await AllocateUomNumberAsync(UOMKinds.Material),
                         Kind = UOMKinds.Material,
                         MaterialId = order.Product.SedimentaryMaterialId.Value,
                         Quantity = report.RemainingSedimentaryWeight,
@@ -695,7 +700,10 @@ namespace neotonic.Controllers
                     if (u.LocationId != LocationIds.VirtualFilling) continue;   // already consumed/split
                     if (u.Quantity > 0)
                     {
-                        var nextNumber = (await _context.UOMs.Select(x => (long?)x.Number).MaxAsync() ?? 0L) + 1;
+                        var nextNumber = (await _context.UOMs
+     .Where(x => x.Kind == u.Kind)
+     .Select(x => (long?)x.Number)
+     .MaxAsync() ?? 0L) + 1;    
                         var child = new UOM
                         {
                             Barcode = nextNumber.ToString("D8"),
@@ -875,11 +883,16 @@ namespace neotonic.Controllers
                     return BadRequest(new { message = $"Materials do not exist or are inactive: {string.Join(", ", invalidIds)}" });
 
                 var availability = await GetAvailableAsync(materialIds, LocationIds.PreparingAccepted);
+                var byprodAvailability = await GetAvailableAsync(materialIds, LocationIds.ByproductsAccepted);
+
                 foreach (var line in dto.MaterialLines)
                 {
-                    var available = availability.GetValueOrDefault(line.MaterialId, 0m);
+                    var atI2 = availability.GetValueOrDefault(line.MaterialId, 0m);
+                    var atByprod = byprodAvailability.GetValueOrDefault(line.MaterialId, 0m);
+                    var available = atI2 > 0 ? atI2 : atByprod;
+
                     if (line.Quantity > available)
-                        return BadRequest(new { message = $"Material {line.MaterialId} has only {available} available in I2 Accepted" });
+                        return BadRequest(new { message = $"Material {line.MaterialId} has only {available} available" });
                 }
 
                 _context.ManufacturingOrderMaterialLines.RemoveRange(order.MaterialLines);
@@ -1043,12 +1056,16 @@ namespace neotonic.Controllers
         [HttpGet("i2-stock/{materialId}")]
         public async Task<IActionResult> I2Stock(int materialId)
         {
-            var material = await _context.Materials
-                .FirstOrDefaultAsync(m => m.Id == materialId);
+            var material = await _context.Materials.FirstOrDefaultAsync(m => m.Id == materialId);
             if (material is null) return NotFound(new { message = "Material not found" });
 
-            var available = (await GetAvailableAsync(new[] { materialId }, LocationIds.PreparingAccepted))
+            var atI2 = (await GetAvailableAsync(new[] { materialId }, LocationIds.PreparingAccepted))
                 .GetValueOrDefault(materialId, 0m);
+            var atByprod = (await GetAvailableAsync(new[] { materialId }, LocationIds.ByproductsAccepted))
+                .GetValueOrDefault(materialId, 0m);
+
+            // Material lives in one zone only — return whichever has it
+            var available = atI2 > 0 ? atI2 : atByprod;
 
             return Ok(new MaterialAvailabilityDto
             {
@@ -1277,18 +1294,19 @@ namespace neotonic.Controllers
 
             // Load every source box of this MO (release order lines).
             var sourceUomIds = await _context.ReleaseOrders
-                .Where(ro => ro.ManufacturingOrderId == moId && ro.TransferOrderId != null)
-                .Join(_context.TransferOrders,
-                      ro => ro.TransferOrderId,
-                      t => t.Id,
-                      (ro, t) => t)
-                .Where(t => t.FromLocationId == LocationIds.PreparingAccepted)
-                .Join(_context.TransferOrderLines,
-                      t => t.Id,
-                      l => l.TransferOrderId,
-                      (t, l) => l.UomId)
-                .Distinct()
-                .ToListAsync();
+    .Where(ro => ro.ManufacturingOrderId == moId && ro.TransferOrderId != null)
+    .Join(_context.TransferOrders,
+          ro => ro.TransferOrderId,
+          t => t.Id,
+          (ro, t) => t)
+    .Where(t => t.FromLocationId == LocationIds.PreparingAccepted
+             || t.FromLocationId == LocationIds.ByproductsAccepted)
+    .Join(_context.TransferOrderLines,
+          t => t.Id,
+          l => l.TransferOrderId,
+          (t, l) => l.UomId)
+    .Distinct()
+    .ToListAsync();
 
             if (sourceUomIds.Count == 0)
                 return BadRequest(new { message = "No source boxes for this manufacturing order" });
@@ -1413,6 +1431,8 @@ namespace neotonic.Controllers
                 .Include(o => o.ReleaseOrders).ThenInclude(r => r.TransferOrder!).ThenInclude(t => t.Material)
                 .Include(o => o.ReleaseOrders).ThenInclude(r => r.TransferOrder!).ThenInclude(t => t.Lines)
                     .ThenInclude(l => l.Uom).ThenInclude(u => u.Location).ThenInclude(loc => loc.Inventory)
+                .Include(o => o.FillingReport).ThenInclude(r => r!.Lines)
+                    .ThenInclude(l => l.ProductUom).ThenInclude(u => u!.Location)   // ← new include
                 .FirstAsync(o => o.Id == id);
             return ToDto(order);
         }
@@ -1505,7 +1525,24 @@ namespace neotonic.Controllers
                                 ShelfId = l.Uom?.ShelfId
                             }).ToList()
                         }
-                    }).ToList()
+                    }).ToList(),
+                ProducedProducts = o.FillingReport?.Lines
+    .Where(l => l.ProductUom != null)
+    .Select(l => new ProducedProductDto
+    {
+        UomId = l.ProductUom!.Id,
+        Barcode = l.ProductUom.Barcode,
+        Number = l.ProductUom.Number,
+        ProductId = o.ProductId,
+        ProductNumber = o.Product.ProductNumber,
+        ProductNameEn = o.Product.NameEn,
+        ProductNameAr = o.Product.NameAr,
+        Quantity = l.ProductUom.Quantity,
+        Lot = l.ProductUom.Lot,
+        LocationId = l.ProductUom.LocationId,
+        LocationCode = l.ProductUom.Location?.Code ?? string.Empty
+    }).ToList() ?? new List<ProducedProductDto>()
+
             };
         }
         private async Task<(decimal ProductWeight, decimal ImpurityWeight, decimal SedimentaryWeight)?>
@@ -1591,15 +1628,18 @@ namespace neotonic.Controllers
             return (productWeight.Value, impuritySum, sedimentarySum);
         }
 
-        private async Task<long> AllocateUomNumberAsync()
+        private async Task<long> AllocateUomNumberAsync(UOMKinds kind)
         {
-            var max = await _context.UOMs.Select(u => (long?)u.Number).MaxAsync() ?? 0L;
+            var max = await _context.UOMs
+                .Where(u => u.Kind == kind)
+                .Select(u => (long?)u.Number)
+                .MaxAsync() ?? 0L;
             return max + 1;
         }
 
-        private async Task<string> AllocateBarcodeAsync()
+        private async Task<string> AllocateBarcodeAsync(UOMKinds kind)
         {
-            var n = await AllocateUomNumberAsync();
+            var n = await AllocateUomNumberAsync(kind);
             return n.ToString("D8");
         }
         private string CurrentUserId() =>

@@ -191,6 +191,7 @@ namespace neotonic.Controllers
                 .Include(o => o.TransferOrder!).ThenInclude(t => t.FromLocation)
                 .Include(o => o.TransferOrder!).ThenInclude(t => t.ToLocation)
                 .Include(o => o.TransferOrder!).ThenInclude(t => t.Material)
+                .Include(o => o.TransferOrder!).ThenInclude(t => t.Product)   // ← add this line
                 .Include(o => o.TransferOrder!).ThenInclude(t => t.Lines).ThenInclude(l => l.Uom)
                 .OrderByDescending(o => o.OrderDate).ThenByDescending(o => o.Id);
 
@@ -267,6 +268,7 @@ namespace neotonic.Controllers
                 .Include(o => o.TransferOrder!).ThenInclude(t => t.FromLocation)
                 .Include(o => o.TransferOrder!).ThenInclude(t => t.ToLocation)
                 .Include(o => o.TransferOrder!).ThenInclude(t => t.Material)
+                .Include(o => o.TransferOrder!).ThenInclude(t => t.Product)   // ← add this line
                 .Include(o => o.TransferOrder!).ThenInclude(t => t.Lines).ThenInclude(l => l.Uom).ThenInclude(u => u.Shelf).ThenInclude(s => s!.Location).ThenInclude(l => l.Inventory)
                 .FirstAsync(o => o.Id == id);
             return ToDto(order);

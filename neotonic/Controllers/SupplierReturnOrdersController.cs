@@ -42,8 +42,6 @@ namespace neotonic.Controllers
                 .FirstOrDefaultAsync(m => m.Id == dto.MaterialId);
             if (material is null || !material.IsActive)
                 return BadRequest(new { message = "Material does not exist or is inactive" });
-            if (material.MaterialType.FlowId is null)
-                return BadRequest(new { message = "Material type has no flow configured" });
 
             var from = await _context.Locations
                 .FirstOrDefaultAsync(l => l.Id == dto.FromLocationId);
@@ -53,15 +51,28 @@ namespace neotonic.Controllers
                 return BadRequest(new { message = "Source cannot be the supplier return location" });
 
             // Must be an entry location (first FlowStep of the material's flow).
-            var firstStep = await _context.FlowSteps
-                .Where(s => s.FlowId == material.MaterialType.FlowId.Value)
-                .OrderBy(s => s.OrderIndex)
-                .FirstOrDefaultAsync();
-            if (firstStep is null)
-                return BadRequest(new { message = "Material type's flow has no steps" });
-            if (firstStep.LocationId != from.Id)
-                return BadRequest(new { message = "Source must be the entry location of this material's flow" });
+            var isFilling = material.MaterialType.NameEn.Contains("filling", StringComparison.OrdinalIgnoreCase)
+              || material.MaterialType.NameAr.Contains("تعبئة", StringComparison.Ordinal);
 
+            if (isFilling)
+            {
+                if (from.Id != LocationIds.FillingQuarantine)
+                    return BadRequest(new { message = "Source must be Filling Quarantine for filling materials" });
+            }
+            else
+            {
+                if (material.MaterialType.FlowId is null)
+                    return BadRequest(new { message = "Material type has no flow configured" });
+
+                var firstStep = await _context.FlowSteps
+                    .Where(s => s.FlowId == material.MaterialType.FlowId.Value)
+                    .OrderBy(s => s.OrderIndex)
+                    .FirstOrDefaultAsync();
+                if (firstStep is null)
+                    return BadRequest(new { message = "Material type's flow has no steps" });
+                if (firstStep.LocationId != from.Id)
+                    return BadRequest(new { message = "Source must be the entry location of this material's flow" });
+            }
             await using var tx = await _context.Database.BeginTransactionAsync();
             try
             {
@@ -234,6 +245,7 @@ namespace neotonic.Controllers
                 .Include(o => o.TransferOrder!).ThenInclude(t => t.FromLocation)
                 .Include(o => o.TransferOrder!).ThenInclude(t => t.ToLocation)
                 .Include(o => o.TransferOrder!).ThenInclude(t => t.Material)
+                .Include(o => o.TransferOrder!).ThenInclude(t => t.Product)   // ← add this line
                 .Include(o => o.TransferOrder!).ThenInclude(t => t.Lines).ThenInclude(l => l.Uom)
                 .OrderByDescending(o => o.OrderDate).ThenByDescending(o => o.Id);
 
@@ -311,6 +323,7 @@ namespace neotonic.Controllers
                 .Include(o => o.TransferOrder!).ThenInclude(t => t.FromLocation)
                 .Include(o => o.TransferOrder!).ThenInclude(t => t.ToLocation)
                 .Include(o => o.TransferOrder!).ThenInclude(t => t.Material)
+                .Include(o => o.TransferOrder!).ThenInclude(t => t.Product)   // ← add this line
                 .Include(o => o.TransferOrder!).ThenInclude(t => t.Lines).ThenInclude(l => l.Uom).ThenInclude(u => u.Shelf).ThenInclude(s => s!.Location).ThenInclude(l => l.Inventory)
                 .FirstAsync(o => o.Id == id);
             return ToDto(order);

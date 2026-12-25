@@ -561,6 +561,7 @@ public class AppDbContext : IdentityDbContext<AppUser>
     public DbSet<ManufacturingCertificateField> ManufacturingCertificateFields { get; set; }
     public DbSet<QuarantineOrder> QuarantineOrders { get; set; }
     public DbSet<QuarantineOrderLine> QuarantineOrderLines { get; set; }
+    public DbSet<FillingCertificate> FillingCertificates { get; set; }
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         base.OnModelCreating(modelBuilder);
@@ -643,6 +644,7 @@ public class AppDbContext : IdentityDbContext<AppUser>
         modelBuilder.HasSequence<long>("memo_out_number_seq").StartsAt(1).IncrementsBy(1);
         modelBuilder.HasSequence<long>("manufacturing_certificate_number_seq").StartsAt(1).IncrementsBy(1);
         modelBuilder.HasSequence<long>("quarantine_order_number_seq").StartsAt(1).IncrementsBy(1);
+        modelBuilder.HasSequence<long>("filling_certificate_number_seq").StartsAt(1).IncrementsBy(1);
         modelBuilder.Entity<Worker>(entity =>
             entity.Property(w => w.WorkerNumber)
                   .HasDefaultValueSql("NEXT VALUE FOR worker_number_seq")
@@ -750,6 +752,8 @@ public class AppDbContext : IdentityDbContext<AppUser>
                   .HasForeignKey(p => p.ContractReviewId).OnDelete(DeleteBehavior.Restrict);
             entity.HasOne(p => p.CertificateOfAnalysis).WithMany()
                   .HasForeignKey(p => p.CertificateOfAnalysisId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne(p => p.FillingCertificate).WithMany()
+      .HasForeignKey(p => p.FillingCertificateId).OnDelete(DeleteBehavior.Restrict);
         });
 
         // ============================================================
@@ -1426,6 +1430,14 @@ public class AppDbContext : IdentityDbContext<AppUser>
                   .IsUnique()
                   .HasFilter("[TransferOrderId] IS NOT NULL")
                   .HasDatabaseName("ix_memo_outs_transfer_order");
+        });
+        modelBuilder.Entity<FillingCertificate>(entity =>
+        {
+            entity.Property(c => c.Number)
+                  .HasDefaultValueSql("NEXT VALUE FOR filling_certificate_number_seq")
+                  .Metadata.SetAfterSaveBehavior(PropertySaveBehavior.Ignore);
+            entity.HasOne(c => c.Sample).WithMany()
+                  .HasForeignKey(c => c.SampleId).OnDelete(DeleteBehavior.Restrict);
         });
     }
 

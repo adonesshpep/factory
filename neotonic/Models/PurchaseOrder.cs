@@ -24,6 +24,9 @@ namespace neotonic.Models
         public ContractReview ContractReview { get; set; } = null!;
         public int? CertificateOfAnalysisId { get; set; }
         [ForeignKey(nameof(CertificateOfAnalysisId))] public CertificateOfAnalysis? CertificateOfAnalysis { get; set; }
+       
+        public int? FillingCertificateId { get; set; }
+        [ForeignKey(nameof(FillingCertificateId))] public FillingCertificate? FillingCertificate { get; set; }
 
         [Column("quantity", TypeName = "decimal(18,3)")]
         public decimal Quantity { get; set; }

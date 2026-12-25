@@ -5,8 +5,8 @@ using System.ComponentModel.DataAnnotations.Schema;
 namespace neotonic.Models
 {
     [Table("filling_report_lines")]
-    [Index(nameof(FillingReportId), nameof(FillingMaterialUomId), IsUnique = true,
-           Name = "ix_filling_report_lines_report_uom")]
+    [Index(nameof(FillingReportId), nameof(FillingMaterialUomId),
+       Name = "ix_filling_report_lines_report_uom")]
     public class FillingReportLine
     {
         [Key] public int Id { get; set; }
