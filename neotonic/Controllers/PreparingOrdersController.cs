@@ -236,63 +236,108 @@ namespace neotonic.Controllers
             if (scanned.Count == 0)
                 return BadRequest(new { message = "No boxes were scanned" });
 
-            var existingOrigins = new List<(int LineId, UomOrigin Origin)>();
-            foreach (var line in transfer.Lines)
-            {
-                var origin = await _context.GetAsync(line.UomId);
-                if (origin is null)
-                    return BadRequest(new { message = $"Could not resolve origin for box {line.Uom.Barcode}" });
-                existingOrigins.Add((line.Id, origin));
-            }
-            if (existingOrigins.Count == 0)
-                return BadRequest(new { message = "Order has no lines to compare against" });
-
-            var acceptedLineIds = new HashSet<int>();
-            var newLineUoms = new List<(int UomId, decimal Quantity)>();
-
-            foreach (var uomId in scanned)
-            {
-                var existingLine = transfer.Lines.FirstOrDefault(l => l.UomId == uomId);
-                if (existingLine is not null) { acceptedLineIds.Add(existingLine.Id); continue; }
-
-                var box = await _context.UOMs.FirstOrDefaultAsync(u => u.Id == uomId);
-                if (box is null)
-                    return BadRequest(new { message = $"Box {uomId} does not exist" });
-
-                var origin = await _context.GetAsync(uomId);
-                if (origin is null)
-                    return BadRequest(new { message = $"Could not resolve origin for box {box.Barcode}" });
-
-                var matches = existingOrigins.Any(e =>
-                    e.Origin.SupplierId == origin.SupplierId
-                    && e.Origin.MemoRWInId == origin.MemoRWInId
-                    && e.Origin.MaterialId == origin.MaterialId);
-
-                if (!matches)
-                    return BadRequest(new { message = $"Box {box.Barcode} does not match the supplier/memo/material of any line on this order" });
-
-                newLineUoms.Add((uomId, box.Quantity));
-            }
-
-            var finalLines = transfer.Lines
-                .Where(l => acceptedLineIds.Contains(l.Id))
-                .Select(l => (l.UomId, l.Quantity))
-                .Concat(newLineUoms)
-                .ToList();
+            // Strict match — the scanned UOMs must equal the lines set at creation.
+            var lineUoms = transfer.Lines.Select(l => l.UomId).ToList();
+            var missing = lineUoms.Except(scanned).ToList();
+            var extra = scanned.Except(lineUoms).ToList();
+            if (missing.Count > 0 || extra.Count > 0)
+                return BadRequest(new
+                {
+                    message = "Scanned UOMs do not match the preparing order's UOMs exactly",
+                    missing = missing,
+                    extra = extra
+                });
 
             try
             {
-                await _transfer.SetLinesAsync(transfer.Id, finalLines);
-                await _transfer.FinishAsync(transfer.Id, finalLines.Select(l => l.UomId));
+                await _transfer.FinishAsync(transfer.Id, scanned);
             }
             catch (InvalidOperationException ex) { return BadRequest(new { message = ex.Message }); }
 
             await _audit.LogAsync(User, "FinishPreparingOrder",
-                $"Finished preparing order '{order.Number}' (Id: {order.Id}, moved {finalLines.Count} box(es))",
+                $"Finished preparing order '{order.Number}' (Id: {order.Id}, moved {scanned.Count} box(es))",
                 HttpContext.Connection.RemoteIpAddress?.ToString());
 
             return Ok(await ToResponseDto(order.Id));
         }
+
+        //the old losen finish we might go back to it no one knows the mind of those people
+        //[Authorize(Roles = "Admin, Production, Warehouse Keeper")]
+        //[HttpPut("{id}/finish")]
+        //public async Task<IActionResult> Finish(int id, FinishTransferOrderDto dto)
+        //{
+        //    var order = await _context.PreparingOrders.FirstOrDefaultAsync(o => o.Id == id);
+        //    if (order is null || order.TransferOrderId is null)
+        //        return NotFound(new { message = "Preparing order not found" });
+
+        //    var transfer = await _context.TransferOrders
+        //        .Include(t => t.Lines).ThenInclude(l => l.Uom)
+        //        .FirstOrDefaultAsync(t => t.Id == order.TransferOrderId.Value);
+        //    if (transfer is null) return NotFound(new { message = "Transfer order not found" });
+        //    if (transfer.Status != TransferOrderStatuses.Done)
+        //        return BadRequest(new { message = "Only a Done transfer order can be finished" });
+
+        //    var scanned = dto.ScannedUomIds.Distinct().ToList();
+        //    if (scanned.Count == 0)
+        //        return BadRequest(new { message = "No boxes were scanned" });
+
+        //    var existingOrigins = new List<(int LineId, UomOrigin Origin)>();
+        //    foreach (var line in transfer.Lines)
+        //    {
+        //        var origin = await _context.GetAsync(line.UomId);
+        //        if (origin is null)
+        //            return BadRequest(new { message = $"Could not resolve origin for box {line.Uom.Barcode}" });
+        //        existingOrigins.Add((line.Id, origin));
+        //    }
+        //    if (existingOrigins.Count == 0)
+        //        return BadRequest(new { message = "Order has no lines to compare against" });
+
+        //    var acceptedLineIds = new HashSet<int>();
+        //    var newLineUoms = new List<(int UomId, decimal Quantity)>();
+
+        //    foreach (var uomId in scanned)
+        //    {
+        //        var existingLine = transfer.Lines.FirstOrDefault(l => l.UomId == uomId);
+        //        if (existingLine is not null) { acceptedLineIds.Add(existingLine.Id); continue; }
+
+        //        var box = await _context.UOMs.FirstOrDefaultAsync(u => u.Id == uomId);
+        //        if (box is null)
+        //            return BadRequest(new { message = $"Box {uomId} does not exist" });
+
+        //        var origin = await _context.GetAsync(uomId);
+        //        if (origin is null)
+        //            return BadRequest(new { message = $"Could not resolve origin for box {box.Barcode}" });
+
+        //        var matches = existingOrigins.Any(e =>
+        //            e.Origin.SupplierId == origin.SupplierId
+        //            && e.Origin.MemoRWInId == origin.MemoRWInId
+        //            && e.Origin.MaterialId == origin.MaterialId);
+
+        //        if (!matches)
+        //            return BadRequest(new { message = $"Box {box.Barcode} does not match the supplier/memo/material of any line on this order" });
+
+        //        newLineUoms.Add((uomId, box.Quantity));
+        //    }
+
+        //    var finalLines = transfer.Lines
+        //        .Where(l => acceptedLineIds.Contains(l.Id))
+        //        .Select(l => (l.UomId, l.Quantity))
+        //        .Concat(newLineUoms)
+        //        .ToList();
+
+        //    try
+        //    {
+        //        await _transfer.SetLinesAsync(transfer.Id, finalLines);
+        //        await _transfer.FinishAsync(transfer.Id, finalLines.Select(l => l.UomId));
+        //    }
+        //    catch (InvalidOperationException ex) { return BadRequest(new { message = ex.Message }); }
+
+        //    await _audit.LogAsync(User, "FinishPreparingOrder",
+        //        $"Finished preparing order '{order.Number}' (Id: {order.Id}, moved {finalLines.Count} box(es))",
+        //        HttpContext.Connection.RemoteIpAddress?.ToString());
+
+        //    return Ok(await ToResponseDto(order.Id));
+        //}
 
         [HttpGet("{id}/candidates")]
         public async Task<IActionResult> Candidates(int id)
@@ -461,6 +506,14 @@ namespace neotonic.Controllers
         private async Task<IActionResult> AdvanceDryingAsync(int orderId, DryingReportDto dto) =>
             await AdvanceBoxCoreAsync(orderId, LocationIds.VirtualDrying, dto.UomId, dto.BeforeWeight, dto.AfterWeight, dto.LossPercentage, "Drying", async (order, box, move, userId) =>
             {
+                var protocol = await _context.Protocols
+                    .Include(p => p.StepType)
+                    .FirstOrDefaultAsync(p => p.Id == dto.ProtocolId!.Value);
+                if (protocol is null || !protocol.IsActive)
+                    throw new InvalidOperationException("Protocol does not exist or is inactive");
+                if (!DryingStepType.Matches(protocol.StepType))
+                    throw new InvalidOperationException("Protocol is not a drying protocol");
+
                 var sample = await _context.Samples.FirstOrDefaultAsync(s => s.Id == dto.SampleId);
                 if (sample is null) throw new InvalidOperationException("Sample does not exist");
                 if (sample.SampleType != SampleTypes.Preparing) throw new InvalidOperationException("Sample is not a preparing sample");
@@ -478,7 +531,7 @@ namespace neotonic.Controllers
                     HumidityBeforePercentage = dto.HumidityBeforePercentage,
                     HumidityAfterPercentage = dto.HumidityAfterPercentage,
                     Duration = dto.Duration,
-                    DryingKind = dto.DryingKind,
+                    ProtocolId = protocol.Id,             // ← replaces DryingKind
                     Temperature = dto.Temperature,
                     SampleId = dto.SampleId,
                     WorkerId = dto.WorkerId,
@@ -489,35 +542,44 @@ namespace neotonic.Controllers
             });
 
         private async Task<IActionResult> AdvanceSterilizationAsync(int orderId, SterilizationReportDto dto) =>
-            await AdvanceBoxCoreAsync(orderId, LocationIds.VirtualSterilization, dto.UomId, dto.BeforeWeight, dto.AfterWeight, dto.LossPercentage, "Sterilization", async (order, box, move, userId) =>
-            {
-                var sample = await _context.Samples.FirstOrDefaultAsync(s => s.Id == dto.SampleId);
-                if (sample is null) throw new InvalidOperationException("Sample does not exist");
-                if (sample.SampleType != SampleTypes.Preparing) throw new InvalidOperationException("Sample is not a preparing sample");
-                if (sample.UomId != box.Id) throw new InvalidOperationException("Sample does not belong to this box");
-                if (!await _context.Workers.AnyAsync(w => w.Id == dto.WorkerId)) throw new InvalidOperationException("Worker does not exist");
+           await AdvanceBoxCoreAsync(orderId, LocationIds.VirtualSterilization, dto.UomId, dto.BeforeWeight, dto.AfterWeight, dto.LossPercentage, "Sterilization", async (order, box, move, userId) =>
+           {
+               var protocol = await _context.Protocols
+                   .Include(p => p.StepType)
+                   .FirstOrDefaultAsync(p => p.Id == dto.ProtocolId!.Value);
+               if (protocol is null || !protocol.IsActive)
+                   throw new InvalidOperationException("Protocol does not exist or is inactive");
+               if (!SterilizationStepType.Matches(protocol.StepType))
+                   throw new InvalidOperationException("Protocol is not a sterilization protocol");
 
-                _context.SterilizationReports.Add(new SterilizationReport
-                {
-                    PreparingOrderId = order.Id,
-                    UomId = box.Id,
-                    StockMoveId = move.Id,
-                    BeforeWeight = dto.BeforeWeight,
-                    AfterWeight = dto.AfterWeight,
-                    LossPercentage = ComputeLoss(dto.BeforeWeight, dto.AfterWeight),
-                    Duration = dto.Duration,
-                    Wavelength = dto.Wavelength,
-                    Thickness = dto.Thickness,
-                    Speed = dto.Speed,
-                    Temperature = dto.Temperature,
-                    HumidityPercentage = dto.HumidityPercentage,
-                    SampleId = dto.SampleId,
-                    WorkerId = dto.WorkerId,
-                    Notes = dto.Notes,
-                    UserId = userId,
-                    CreatedAt = DateTime.UtcNow
-                });
-            });
+               var sample = await _context.Samples.FirstOrDefaultAsync(s => s.Id == dto.SampleId);
+               if (sample is null) throw new InvalidOperationException("Sample does not exist");
+               if (sample.SampleType != SampleTypes.Preparing) throw new InvalidOperationException("Sample is not a preparing sample");
+               if (sample.UomId != box.Id) throw new InvalidOperationException("Sample does not belong to this box");
+               if (!await _context.Workers.AnyAsync(w => w.Id == dto.WorkerId)) throw new InvalidOperationException("Worker does not exist");
+
+               _context.SterilizationReports.Add(new SterilizationReport
+               {
+                   PreparingOrderId = order.Id,
+                   UomId = box.Id,
+                   StockMoveId = move.Id,
+                   BeforeWeight = dto.BeforeWeight,
+                   AfterWeight = dto.AfterWeight,
+                   LossPercentage = ComputeLoss(dto.BeforeWeight, dto.AfterWeight),
+                   Duration = dto.Duration,
+                   Wavelength = dto.Wavelength,
+                   Thickness = dto.Thickness,
+                   Speed = dto.Speed,
+                   Temperature = dto.Temperature,
+                   HumidityPercentage = dto.HumidityPercentage,
+                   ProtocolId = protocol.Id,             // ← new field
+                   SampleId = dto.SampleId,
+                   WorkerId = dto.WorkerId,
+                   Notes = dto.Notes,
+                   UserId = userId,
+                   CreatedAt = DateTime.UtcNow
+               });
+           });
 
         private static decimal ComputeLoss(decimal before, decimal after) =>
     before <= 0 ? 0m : Math.Round((before - after) / before * 100m, 2);
@@ -868,7 +930,10 @@ namespace neotonic.Controllers
                     HumidityBeforePercentage = r.HumidityBeforePercentage,
                     HumidityAfterPercentage = r.HumidityAfterPercentage,
                     Duration = r.Duration,
-                    DryingKind = r.DryingKind,
+                    ProtocolId = r.ProtocolId,
+                    ProtocolNumber = r.Protocol != null ? r.Protocol.ProtocolNumber : null,
+                    ProtocolNameEn = r.Protocol != null ? r.Protocol.NameEn : null,
+                    ProtocolNameAr = r.Protocol != null ? r.Protocol.NameAr : null,
                     Temperature = r.Temperature,
                     SampleId = r.SampleId,
                     SampleNumber = r.Sample.Number,
@@ -901,6 +966,10 @@ namespace neotonic.Controllers
                     Speed = r.Speed,
                     Temperature = r.Temperature,
                     HumidityPercentage = r.HumidityPercentage,
+                    ProtocolId = r.ProtocolId,
+                    ProtocolNumber = r.Protocol != null ? r.Protocol.ProtocolNumber : null,
+                    ProtocolNameEn = r.Protocol != null ? r.Protocol.NameEn : null,
+                    ProtocolNameAr = r.Protocol != null ? r.Protocol.NameAr : null,
                     SampleId = r.SampleId,
                     SampleNumber = r.Sample.Number,
                     WorkerId = r.WorkerId,

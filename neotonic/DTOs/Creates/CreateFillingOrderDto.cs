@@ -20,6 +20,7 @@ namespace neotonic.DTOs.Creates
 
         [Required, MinLength(1)]
         public List<int> BigUomIds { get; set; } = new();
+        public List<PackagingMaterialInputDto>? PackagingMaterials { get; set; }
 
         [Required, MinLength(1)]
         public List<int> FillingMaterialUomIds { get; set; } = new();

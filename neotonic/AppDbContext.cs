@@ -562,6 +562,7 @@ public class AppDbContext : IdentityDbContext<AppUser>
     public DbSet<QuarantineOrder> QuarantineOrders { get; set; }
     public DbSet<QuarantineOrderLine> QuarantineOrderLines { get; set; }
     public DbSet<FillingCertificate> FillingCertificates { get; set; }
+    public DbSet<FillingOrderPackagingMaterial> FillingOrderPackagingMaterials { get; set; }
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         base.OnModelCreating(modelBuilder);
@@ -1006,6 +1007,8 @@ public class AppDbContext : IdentityDbContext<AppUser>
                   .HasForeignKey(r => r.WorkerId).OnDelete(DeleteBehavior.Restrict);
             entity.HasOne(r => r.Sample).WithMany()
                   .HasForeignKey(r => r.SampleId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne(r => r.Protocol).WithMany()
+      .HasForeignKey(r => r.ProtocolId).OnDelete(DeleteBehavior.Restrict);
             entity.HasIndex(r => r.PreparingOrderId).HasDatabaseName("ix_drying_reports_prep_order");
             entity.HasIndex(r => r.UomId).HasDatabaseName("ix_drying_reports_uom");
         });
@@ -1019,6 +1022,8 @@ public class AppDbContext : IdentityDbContext<AppUser>
                   .HasForeignKey(r => r.StockMoveId).OnDelete(DeleteBehavior.Restrict);
             entity.HasOne(r => r.Worker).WithMany()
                   .HasForeignKey(r => r.WorkerId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne(r => r.Protocol).WithMany()
+      .HasForeignKey(r => r.ProtocolId).OnDelete(DeleteBehavior.Restrict);
             entity.HasOne(r => r.Sample).WithMany()
                   .HasForeignKey(r => r.SampleId).OnDelete(DeleteBehavior.Restrict);
             entity.HasIndex(r => r.PreparingOrderId).HasDatabaseName("ix_sterilization_reports_prep_order");
@@ -1438,6 +1443,13 @@ public class AppDbContext : IdentityDbContext<AppUser>
                   .Metadata.SetAfterSaveBehavior(PropertySaveBehavior.Ignore);
             entity.HasOne(c => c.Sample).WithMany()
                   .HasForeignKey(c => c.SampleId).OnDelete(DeleteBehavior.Restrict);
+        });
+        modelBuilder.Entity<FillingOrderPackagingMaterial>(entity =>
+        {
+            entity.HasOne(p => p.FillingOrder).WithMany(o => o.PackagingMaterials)
+                  .HasForeignKey(p => p.FillingOrderId).OnDelete(DeleteBehavior.Cascade);
+            entity.HasOne(p => p.Material).WithMany()
+                  .HasForeignKey(p => p.MaterialId).OnDelete(DeleteBehavior.Restrict);
         });
     }
 

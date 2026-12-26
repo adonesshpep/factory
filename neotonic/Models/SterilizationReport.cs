@@ -20,7 +20,8 @@ namespace neotonic.Models
         [Column("before_weight", TypeName = "decimal(18,3)")] public decimal BeforeWeight { get; set; }
         [Column("after_weight", TypeName = "decimal(18,3)")] public decimal AfterWeight { get; set; }
         [Column("loss_percentage", TypeName = "decimal(5,2)")] public decimal LossPercentage { get; set; }
-
+        public int? ProtocolId { get; set; }
+        [ForeignKey(nameof(ProtocolId))] public Protocol? Protocol { get; set; }
         [Column("duration")] public int Duration { get; set; }                                   // minutes
         [Column("wavelength", TypeName = "decimal(8,3)")] public decimal Wavelength { get; set; }  // nm
         [Column("thickness", TypeName = "decimal(8,3)")] public decimal Thickness { get; set; }    // cm

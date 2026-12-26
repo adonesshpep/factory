@@ -201,7 +201,10 @@ namespace neotonic.Controllers
                     HumidityBeforePercentage = r.HumidityBeforePercentage,
                     HumidityAfterPercentage = r.HumidityAfterPercentage,
                     Duration = r.Duration,
-                    DryingKind = r.DryingKind,
+                    ProtocolId = r.ProtocolId,
+                    ProtocolNumber = r.Protocol != null ? r.Protocol.ProtocolNumber : null,
+                    ProtocolNameEn = r.Protocol != null ? r.Protocol.NameEn : null,
+                    ProtocolNameAr = r.Protocol != null ? r.Protocol.NameAr : null,
                     Temperature = r.Temperature,
                     SampleId = r.SampleId,
                     SampleNumber = r.Sample.Number,
@@ -278,6 +281,10 @@ namespace neotonic.Controllers
                     Temperature = r.Temperature,
                     HumidityPercentage = r.HumidityPercentage,
                     SampleId = r.SampleId,
+                    ProtocolId = r.ProtocolId,
+                    ProtocolNumber = r.Protocol != null ? r.Protocol.ProtocolNumber : null,
+                    ProtocolNameEn = r.Protocol != null ? r.Protocol.NameEn : null,
+                    ProtocolNameAr = r.Protocol != null ? r.Protocol.NameAr : null,
                     SampleNumber = r.Sample.Number,
                     WorkerId = r.WorkerId,
                     WorkerNumber = r.Worker.WorkerNumber,
@@ -368,7 +375,11 @@ namespace neotonic.Controllers
         public async Task<IActionResult> DryingGet(int id)
         {
             var r = await _context.DryingReports
-                .Include(x => x.Uom).Include(x => x.Sample).Include(x => x.Worker).Include(x => x.PreparingOrder)
+                .Include(x => x.Uom)
+                .Include(x => x.Sample)
+                .Include(x => x.Worker)
+                .Include(x => x.PreparingOrder)
+                .Include(x => x.Protocol)           // ← new
                 .FirstOrDefaultAsync(x => x.Id == id);
             if (r is null) return NotFound(new { message = "Drying report not found" });
 
@@ -386,7 +397,10 @@ namespace neotonic.Controllers
                 HumidityBeforePercentage = r.HumidityBeforePercentage,
                 HumidityAfterPercentage = r.HumidityAfterPercentage,
                 Duration = r.Duration,
-                DryingKind = r.DryingKind,
+                ProtocolId = r.ProtocolId,                                                          // ← replaces DryingKind
+                ProtocolNumber = r.Protocol != null ? r.Protocol.ProtocolNumber : null,
+                ProtocolNameEn = r.Protocol != null ? r.Protocol.NameEn : null,
+                ProtocolNameAr = r.Protocol != null ? r.Protocol.NameAr : null,
                 Temperature = r.Temperature,
                 SampleId = r.SampleId,
                 SampleNumber = r.Sample.Number,
@@ -405,6 +419,7 @@ namespace neotonic.Controllers
         {
             var r = await _context.SterilizationReports
                 .Include(x => x.Uom).Include(x => x.Sample).Include(x => x.Worker).Include(x => x.PreparingOrder)
+                .Include(x => x.Protocol)
                 .FirstOrDefaultAsync(x => x.Id == id);
             if (r is null) return NotFound(new { message = "Sterilization report not found" });
 
@@ -423,6 +438,10 @@ namespace neotonic.Controllers
                 Wavelength = r.Wavelength,
                 Thickness = r.Thickness,
                 Speed = r.Speed,
+                ProtocolId = r.ProtocolId,                                                          // ← replaces DryingKind
+                ProtocolNumber = r.Protocol != null ? r.Protocol.ProtocolNumber : null,
+                ProtocolNameEn = r.Protocol != null ? r.Protocol.NameEn : null,
+                ProtocolNameAr = r.Protocol != null ? r.Protocol.NameAr : null,
                 Temperature = r.Temperature,
                 HumidityPercentage = r.HumidityPercentage,
                 SampleId = r.SampleId,

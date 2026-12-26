@@ -25,8 +25,8 @@ namespace neotonic.DTOs
         [Required, Range(0, int.MaxValue)]
         public int Duration { get; set; }
 
-        [Required, MaxLength(200)]
-        public string DryingKind { get; set; } = string.Empty;
+        [Required, Range(1, int.MaxValue)]
+        public int? ProtocolId { get; set; }
 
         [Required, Range(typeof(decimal), "-100", "100")]
         public decimal Temperature { get; set; }

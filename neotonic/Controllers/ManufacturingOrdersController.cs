@@ -238,6 +238,59 @@ namespace neotonic.Controllers
                 throw;
             }
         }
+
+
+        [Authorize(Roles = "Admin, Warehouse, Production")]
+        [HttpPut("{id}/cancel")]
+        public async Task<IActionResult> Cancel(int id)
+        {
+            var order = await _context.ManufacturingOrders
+                .Include(o => o.ReleaseOrders)
+                    .ThenInclude(r => r.TransferOrder)
+                .FirstOrDefaultAsync(o => o.Id == id);
+            if (order is null) return NotFound(new { message = "Manufacturing order not found" });
+
+            if (order.Status != ManufacturingOrderStatuses.Done)
+                return Conflict(new { message = "Only Done manufacturing orders can be cancelled. Use Delete for New." });
+
+            await using var tx = await _context.Database.BeginTransactionAsync();
+            try
+            {
+                foreach (var ro in order.ReleaseOrders)
+                {
+                    if (ro.TransferOrderId is null || ro.TransferOrder is null) continue;
+
+                    // In the Done state, every transfer should be Done. If anything
+                    // already advanced (e.g., a release order finished partially),
+                    // cancel is no longer safe — refuse.
+                    if (ro.TransferOrder.Status != TransferOrderStatuses.Done)
+                        throw new InvalidOperationException(
+                            $"Release order '{ro.Number}' is not in the Done state and cannot be safely cancelled");
+
+                    await _transfer.CancelAsync(ro.TransferOrderId.Value);
+                }
+
+                order.Status = ManufacturingOrderStatuses.Cancelled;
+                await _context.SaveChangesAsync();
+                await tx.CommitAsync();
+
+                await _audit.LogAsync(User, "CancelManufacturingOrder",
+                    $"Cancelled manufacturing order '{order.Number}' (Id: {order.Id}, {order.ReleaseOrders.Count} release order(s) released)",
+                    HttpContext.Connection.RemoteIpAddress?.ToString());
+
+                return Ok(await ToResponseDto(order.Id));
+            }
+            catch (InvalidOperationException ex)
+            {
+                await tx.RollbackAsync();
+                return BadRequest(new { message = ex.Message });
+            }
+            catch
+            {
+                await tx.RollbackAsync();
+                throw;
+            }
+        }
         [HttpPut("{id}/start")]
         public async Task<IActionResult> Start(int id)
         {

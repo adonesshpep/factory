@@ -15,6 +15,11 @@
         public decimal AfterWeight { get; set; }
         public decimal? LossPercentage { get; set; }
 
+        public int? ProtocolId { get; set; }
+        public string? ProtocolNumber { get; set; }
+        public string? ProtocolNameEn { get; set; }
+        public string? ProtocolNameAr { get; set; }
+
         public int Duration { get; set; }
         public decimal Wavelength { get; set; }
         public decimal Thickness { get; set; }

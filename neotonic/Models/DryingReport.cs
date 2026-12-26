@@ -24,7 +24,8 @@ namespace neotonic.Models
         [Column("humidity_before_percentage", TypeName = "decimal(5,2)")] public decimal HumidityBeforePercentage { get; set; }
         [Column("humidity_after_percentage", TypeName = "decimal(5,2)")] public decimal HumidityAfterPercentage { get; set; }
         [Column("duration")] public int Duration { get; set; }                                   // minutes
-        [MaxLength(200)][Column("drying_kind")] public string DryingKind { get; set; } = string.Empty;
+        public int? ProtocolId { get; set; }
+        [ForeignKey(nameof(ProtocolId))] public Protocol? Protocol { get; set; }
         [Column("temperature", TypeName = "decimal(6,2)")] public decimal Temperature { get; set; }
 
         public int SampleId { get; set; }

@@ -24,6 +24,7 @@ namespace neotonic.DTOs.Responses
         public string FillingMaterialNameAr { get; set; } = string.Empty;
         public int FillingMaterialUnits { get; set; }
 
+        public List<PackagingMaterialResponseDto> PackagingMaterials { get; set; } = new();
         public int Split { get; set; }
         public FillingOrderStatuses Status { get; set; }
         public string StatusNameEn { get; set; } = string.Empty;
@@ -68,5 +69,20 @@ namespace neotonic.DTOs.Responses
         public int Units { get; set; }
         public string? Reason { get; set; }
         public DateTime CreatedAt { get; set; }
+    }
+    public class PackagingMaterialResponseDto
+    {
+        public int MaterialId { get; set; }
+        public string MaterialNumber { get; set; } = string.Empty;
+        public string MaterialNameEn { get; set; } = string.Empty;
+        public string MaterialNameAr { get; set; } = string.Empty;
+        public List<PackagingUomResponseDto> Uoms { get; set; } = new();
+    }
+
+    public class PackagingUomResponseDto
+    {
+        public int UomId { get; set; }
+        public string UomBarcode { get; set; } = string.Empty;
+        public decimal Quantity { get; set; }
     }
 }

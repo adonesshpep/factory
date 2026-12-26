@@ -37,5 +37,7 @@ namespace neotonic.Models
         public ICollection<ReleaseOrder> ReleaseOrders { get; set; } = new List<ReleaseOrder>();
         public ICollection<FillingOrderFill> Fills { get; set; } = new List<FillingOrderFill>();
         public ICollection<FillingOrderScrap> Scraps { get; set; } = new List<FillingOrderScrap>();
+        public ICollection<FillingOrderPackagingMaterial> PackagingMaterials { get; set; }
+    = new List<FillingOrderPackagingMaterial>();
     }
 }

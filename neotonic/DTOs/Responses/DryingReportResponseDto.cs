@@ -18,7 +18,10 @@
         public decimal HumidityBeforePercentage { get; set; }
         public decimal HumidityAfterPercentage { get; set; }
         public int Duration { get; set; }
-        public string DryingKind { get; set; } = string.Empty;
+        public int? ProtocolId { get; set; }
+        public string? ProtocolNumber { get; set; }
+        public string? ProtocolNameEn { get; set; }
+        public string? ProtocolNameAr { get; set; }
         public decimal Temperature { get; set; }
 
         public int SampleId { get; set; }

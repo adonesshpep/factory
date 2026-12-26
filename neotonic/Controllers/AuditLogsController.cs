@@ -18,18 +18,44 @@ namespace neotonic.Controllers
                 _context = context;
             }
         [HttpGet("index")]
-        public async Task<IActionResult> GetLogs([FromQuery] int page = 1, [FromQuery] int pageSize = 20)
+        public async Task<IActionResult> GetLogs(
+    [FromQuery] int page = 1,
+    [FromQuery] int pageSize = 20,
+    [FromQuery] string? action = null,
+    [FromQuery] string? userId = null,
+    [FromQuery] string? role = null,
+    [FromQuery] DateTime? fromDate = null,
+    [FromQuery] DateTime? toDate = null)
         {
             if (page < 1) page = 1;
-            if (pageSize < 1 || pageSize > 100) pageSize = 20; 
+            if (pageSize < 1 || pageSize > 100) pageSize = 20;
 
             var query = _context.AuditLogs
                 .Include(l => l.Roles)
-                .OrderByDescending(l => l.Timestamp);
+                .AsQueryable();
 
-            var totalCount = await query.CountAsync();
+            if (!string.IsNullOrWhiteSpace(action))
+            {
+                var a = action.Trim();
+                query = query.Where(l => l.Action == a);
+            }
+            if (!string.IsNullOrWhiteSpace(userId))
+            {
+                var u = userId.Trim();
+                query = query.Where(l => l.UserId == u);
+            }
+            if (!string.IsNullOrWhiteSpace(role))
+            {
+                var r = role.Trim();
+                query = query.Where(l => l.Roles.Any(x => x.RoleName == r));
+            }
+            if (fromDate.HasValue) query = query.Where(l => l.Timestamp >= fromDate.Value);
+            if (toDate.HasValue) query = query.Where(l => l.Timestamp <= toDate.Value);
 
-            var logs = await query
+            var ordered = query.OrderByDescending(l => l.Timestamp).ThenByDescending(l => l.Id);
+            var totalCount = await ordered.CountAsync();
+
+            var logs = await ordered
                 .Skip((page - 1) * pageSize)
                 .Take(pageSize)
                 .Select(l => new AuditLogResponseDto
@@ -45,16 +71,25 @@ namespace neotonic.Controllers
                 })
                 .ToListAsync();
 
-            var result = new PagedResultDto<AuditLogResponseDto>
+            return Ok(new PagedResultDto<AuditLogResponseDto>
             {
                 Items = logs,
                 TotalCount = totalCount,
                 Page = page,
                 PageSize = pageSize
-            };
-
-            return Ok(result);
+            });
         }
 
+        // Distinct action names for the front's filter dropdown
+        [HttpGet("actions")]
+        public async Task<IActionResult> DistinctActions()
+        {
+            var actions = await _context.AuditLogs
+                .Select(l => l.Action)
+                .Distinct()
+                .OrderBy(a => a)
+                .ToListAsync();
+            return Ok(actions);
+        }
     }
     }

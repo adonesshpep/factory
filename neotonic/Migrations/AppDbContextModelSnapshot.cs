@@ -1123,12 +1123,6 @@ namespace neotonic.Migrations
                         .HasColumnType("datetime2")
                         .HasColumnName("created_at");
 
-                    b.Property<string>("DryingKind")
-                        .IsRequired()
-                        .HasMaxLength(200)
-                        .HasColumnType("nvarchar(200)")
-                        .HasColumnName("drying_kind");
-
                     b.Property<int>("Duration")
                         .HasColumnType("int")
                         .HasColumnName("duration");
@@ -1151,6 +1145,9 @@ namespace neotonic.Migrations
                         .HasColumnName("notes");
 
                     b.Property<int>("PreparingOrderId")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("ProtocolId")
                         .HasColumnType("int");
 
                     b.Property<int>("SampleId")
@@ -1179,6 +1176,8 @@ namespace neotonic.Migrations
 
                     b.HasIndex("PreparingOrderId")
                         .HasDatabaseName("ix_drying_reports_prep_order");
+
+                    b.HasIndex("ProtocolId");
 
                     b.HasIndex("SampleId");
 
@@ -1378,6 +1377,30 @@ namespace neotonic.Migrations
                     b.HasIndex("OutputUomId");
 
                     b.ToTable("filling_order_fills");
+                });
+
+            modelBuilder.Entity("neotonic.Models.FillingOrderPackagingMaterial", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<int>("FillingOrderId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("MaterialId")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("MaterialId");
+
+                    b.HasIndex(new[] { "FillingOrderId", "MaterialId" }, "ix_filling_order_packaging_materials_order_material")
+                        .IsUnique();
+
+                    b.ToTable("filling_order_packaging_materials");
                 });
 
             modelBuilder.Entity("neotonic.Models.FillingOrderScrap", b =>
@@ -4159,6 +4182,9 @@ namespace neotonic.Migrations
                     b.Property<int>("PreparingOrderId")
                         .HasColumnType("int");
 
+                    b.Property<int?>("ProtocolId")
+                        .HasColumnType("int");
+
                     b.Property<int>("SampleId")
                         .HasColumnType("int");
 
@@ -4197,6 +4223,8 @@ namespace neotonic.Migrations
 
                     b.HasIndex("PreparingOrderId")
                         .HasDatabaseName("ix_sterilization_reports_prep_order");
+
+                    b.HasIndex("ProtocolId");
 
                     b.HasIndex("SampleId");
 
@@ -5294,6 +5322,11 @@ namespace neotonic.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
+                    b.HasOne("neotonic.Models.Protocol", "Protocol")
+                        .WithMany()
+                        .HasForeignKey("ProtocolId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.HasOne("neotonic.Models.Sample", "Sample")
                         .WithMany()
                         .HasForeignKey("SampleId")
@@ -5319,6 +5352,8 @@ namespace neotonic.Migrations
                         .IsRequired();
 
                     b.Navigation("PreparingOrder");
+
+                    b.Navigation("Protocol");
 
                     b.Navigation("Sample");
 
@@ -5410,6 +5445,25 @@ namespace neotonic.Migrations
                     b.Navigation("FillingOrder");
 
                     b.Navigation("OutputUom");
+                });
+
+            modelBuilder.Entity("neotonic.Models.FillingOrderPackagingMaterial", b =>
+                {
+                    b.HasOne("neotonic.Models.FillingOrder", "FillingOrder")
+                        .WithMany("PackagingMaterials")
+                        .HasForeignKey("FillingOrderId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("neotonic.Models.Material", "Material")
+                        .WithMany()
+                        .HasForeignKey("MaterialId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("FillingOrder");
+
+                    b.Navigation("Material");
                 });
 
             modelBuilder.Entity("neotonic.Models.FillingOrderScrap", b =>
@@ -6183,6 +6237,11 @@ namespace neotonic.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
+                    b.HasOne("neotonic.Models.Protocol", "Protocol")
+                        .WithMany()
+                        .HasForeignKey("ProtocolId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.HasOne("neotonic.Models.Sample", "Sample")
                         .WithMany()
                         .HasForeignKey("SampleId")
@@ -6208,6 +6267,8 @@ namespace neotonic.Migrations
                         .IsRequired();
 
                     b.Navigation("PreparingOrder");
+
+                    b.Navigation("Protocol");
 
                     b.Navigation("Sample");
 
@@ -6498,6 +6559,8 @@ namespace neotonic.Migrations
                     b.Navigation("AdditionalMaterials");
 
                     b.Navigation("Fills");
+
+                    b.Navigation("PackagingMaterials");
 
                     b.Navigation("ReleaseOrders");
 

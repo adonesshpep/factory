@@ -160,6 +160,7 @@ namespace neotonic.Controllers
         // ---------------------------------------------------------------
         // GET /api/uoms/needs-putaway?locationId=...
         // ---------------------------------------------------------------
+        [Authorize(Roles = "Warehouse, Warehouse Keeper, Admin")]
         [HttpGet("needs-putaway")]
         public async Task<IActionResult> NeedsPutAway([FromQuery] int locationId)
         {
@@ -281,6 +282,7 @@ namespace neotonic.Controllers
         // ---------------------------------------------------------------
         // PUT /api/uoms/{id}/shelf  (put-away)
         // ---------------------------------------------------------------
+        [Authorize(Roles = "Warehouse, Warehouse Keeper, Admin")]
         [HttpPut("{id}/shelf")]
         public async Task<IActionResult> PutAway(int id, PutAwayUomDto dto)
         {

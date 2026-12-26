@@ -8,6 +8,7 @@ using neotonic.DTOs.Responses;
 using neotonic.DTOs.Updates;
 using neotonic.Helpers;
 using neotonic.Models;
+using Microsoft.AspNetCore.Mvc.ModelBinding;
 using neotonic.Services;
 
 namespace neotonic.Controllers
@@ -121,7 +122,51 @@ namespace neotonic.Controllers
                 if (notFilling.Count > 0)
                     return BadRequest(new { message = "One or more additional materials are not of material type 'filling'" });
             }
+            // ---- Packaging materials ----
+            var packagingInput = dto.PackagingMaterials ?? new List<PackagingMaterialInputDto>();
 
+            var pkgMatIds = packagingInput.Select(p => p.MaterialId).ToList();
+            if (pkgMatIds.Distinct().Count() != pkgMatIds.Count)
+                return BadRequest(new { message = "Duplicate packaging material in selection" });
+
+            if (pkgMatIds.Contains(filling.Id))
+                return BadRequest(new { message = "Packaging materials cannot include the primary filling material" });
+            if (additional.Any(id => pkgMatIds.Contains(id)))
+                return BadRequest(new { message = "Packaging materials cannot overlap with additional filling materials" });
+
+            var pkgMaterials = new List<Material>();
+            foreach (var pm in packagingInput)
+            {
+                var m = await _context.Materials.Include(x => x.MaterialType)
+                    .FirstOrDefaultAsync(x => x.Id == pm.MaterialId && x.IsActive);
+                if (m is null)
+                    return BadRequest(new { message = $"Packaging material {pm.MaterialId} does not exist or is inactive" });
+                if (!m.MaterialType.NameEn.Contains("filling", StringComparison.OrdinalIgnoreCase)
+                    && !m.MaterialType.NameAr.Contains("تعبئة", StringComparison.Ordinal))
+                    return BadRequest(new { message = $"Packaging material {m.MaterialNumber} is not of material type 'filling'" });
+
+                var lineUomIds = pm.UomLines.Select(l => l.UomId).ToList();
+                if (lineUomIds.Distinct().Count() != lineUomIds.Count)
+                    return BadRequest(new { message = $"Duplicate UOM in packaging material {m.MaterialNumber}" });
+
+                var lineUoms = await _context.UOMs.Where(u => lineUomIds.Contains(u.Id)).ToListAsync();
+                if (lineUoms.Count != lineUomIds.Count)
+                    return BadRequest(new { message = $"One or more UOMs do not exist for packaging material {m.MaterialNumber}" });
+
+                foreach (var line in pm.UomLines)
+                {
+                    var box = lineUoms.First(b => b.Id == line.UomId);
+                    if (box.Kind != UOMKinds.Material || box.MaterialId != m.Id)
+                        return BadRequest(new { message = $"Box {box.Barcode} is not of packaging material {m.MaterialNumber}" });
+                    if (box.LocationId != LocationIds.FillingAccepted)
+                        return BadRequest(new { message = $"Box {box.Barcode} is not in Filling Accepted" });
+                    if (box.Quantity <= 0)
+                        return BadRequest(new { message = $"Box {box.Barcode} has zero quantity" });
+                    if (line.Quantity > box.Quantity)
+                        return BadRequest(new { message = $"Box {box.Barcode} has only {box.Quantity} available" });
+                }
+                pkgMaterials.Add(m);
+            }
             await using var tx = await _context.Database.BeginTransactionAsync();
             try
             {
@@ -138,7 +183,11 @@ namespace neotonic.Controllers
                     AdditionalMaterials = additional.Select(mid => new FillingOrderAdditionalMaterial
                     {
                         MaterialId = mid
-                    }).ToList()
+                    }).ToList(),
+                    PackagingMaterials = packagingInput.Select(p => new FillingOrderPackagingMaterial
+                    {
+                        MaterialId = p.MaterialId
+                    }).ToList(),
                 };
                 if (dto.Number.HasValue) order.Number = dto.Number.Value;
 
@@ -176,7 +225,28 @@ namespace neotonic.Controllers
                     FillingOrderId = order.Id,
                     TransferOrderId = fillingTransfer.Id
                 });
+                // Packaging materials — one release order per material
+                for (int i = 0; i < packagingInput.Count; i++)
+                {
+                    var pm = packagingInput[i];
+                    var m = pkgMaterials[i];
+                    var total = pm.UomLines.Sum(l => l.Quantity);
 
+                    var pkgTransfer = await _transfer.CreateAsync(
+                        LocationIds.FillingAccepted,
+                        LocationIds.VirtualFilling,
+                        UOMKinds.Material, m.Id, null,
+                        total,
+                        allowOffFlowDestination: true);
+                    await _transfer.SetLinesAsync(pkgTransfer.Id,
+                        pm.UomLines.Select(l => (l.UomId, l.Quantity)));
+
+                    _context.ReleaseOrders.Add(new ReleaseOrder
+                    {
+                        FillingOrderId = order.Id,
+                        TransferOrderId = pkgTransfer.Id
+                    });
+                }
                 await _context.SaveChangesAsync();
                 await tx.CommitAsync();
 
@@ -355,14 +425,16 @@ namespace neotonic.Controllers
         public async Task<IActionResult> GetFilling(int id, GetFillingDto dto)
         {
             var order = await _context.FillingOrders
-                .Include(o => o.AdditionalMaterials)
-                .FirstOrDefaultAsync(o => o.Id == id);
+          .Include(o => o.AdditionalMaterials)
+          .Include(o => o.PackagingMaterials)
+          .FirstOrDefaultAsync(o => o.Id == id);
             if (order is null) return NotFound(new { message = "Filling order not found" });
             if (order.Status != FillingOrderStatuses.InProgress)
                 return Conflict(new { message = "Get-Filling is only available while the order is InProgress" });
 
             var allowedMaterialIds = new HashSet<int> { order.FillingMaterialId };
             foreach (var am in order.AdditionalMaterials) allowedMaterialIds.Add(am.MaterialId);
+            foreach (var pm in order.PackagingMaterials) allowedMaterialIds.Add(pm.MaterialId);
             if (!allowedMaterialIds.Contains(dto.FillingMaterialId))
                 return BadRequest(new { message = "This material is not on the order's allowed filling-material list" });
 
@@ -429,6 +501,7 @@ namespace neotonic.Controllers
         {
             var order = await _context.FillingOrders
                 .Include(o => o.AdditionalMaterials)
+                .Include(o => o.PackagingMaterials)
                 .FirstOrDefaultAsync(o => o.Id == id);
             if (order is null) return NotFound(new { message = "Filling order not found" });
             if (order.Status != FillingOrderStatuses.InProgress)
@@ -445,6 +518,7 @@ namespace neotonic.Controllers
 
             var allowedMaterialIds = new HashSet<int> { order.FillingMaterialId };
             foreach (var am in order.AdditionalMaterials) allowedMaterialIds.Add(am.MaterialId);
+            foreach (var pm in order.PackagingMaterials) allowedMaterialIds.Add(pm.MaterialId);
             if (!box.MaterialId.HasValue || !allowedMaterialIds.Contains(box.MaterialId.Value))
                 return BadRequest(new { message = "UOM's material is not on the order's allowed filling-material list" });
 
@@ -518,14 +592,17 @@ namespace neotonic.Controllers
         // FINISH FILLING
         // ============================================================
         [HttpPut("{id}/finish-filling")]
-        public async Task<IActionResult> FinishFilling(int id)
+        public async Task<IActionResult> FinishFilling(
+             int id,
+                [FromBody(EmptyBodyBehavior = EmptyBodyBehavior.Allow)] FinishFillingOrderDto? dto)
         {
             var order = await _context.FillingOrders
-                .Include(o => o.SellableProduct)
-                .Include(o => o.ReleaseOrders).ThenInclude(r => r.TransferOrder)
-    .ThenInclude(t => t.Lines)
-                .Include(o => o.Fills).ThenInclude(f => f.BigUom)   // ← add the .ThenInclude
-                .FirstOrDefaultAsync(o => o.Id == id);
+             .Include(o => o.SellableProduct)
+             .Include(o => o.ReleaseOrders).ThenInclude(r => r.TransferOrder)
+                 .ThenInclude(t => t.Lines)
+             .Include(o => o.Fills).ThenInclude(f => f.BigUom)
+             .Include(o => o.PackagingMaterials)
+             .FirstOrDefaultAsync(o => o.Id == id);
             if (order is null) return NotFound(new { message = "Filling order not found" });
             if (order.Status != FillingOrderStatuses.InProgress)
                 return Conflict(new { message = "Finish requires the order to be InProgress" });
@@ -733,7 +810,138 @@ namespace neotonic.Controllers
                         UserId = userId
                     });
                 }
+                // Packaging UOMs — split based on reported usage
+                var packagingMatIds = order.PackagingMaterials.Select(p => p.MaterialId).ToList();
 
+                var packagingUomIds = order.ReleaseOrders
+                    .Where(r => r.TransferOrder != null
+                             && r.TransferOrder.Kind == UOMKinds.Material
+                             && r.TransferOrder.MaterialId.HasValue
+                             && packagingMatIds.Contains(r.TransferOrder.MaterialId.Value))
+                    .SelectMany(r => r.TransferOrder!.Lines.Select(l => l.UomId))
+                    .Distinct()
+                    .ToList();
+
+                var usageByUom = (dto?.PackagingUsages ?? new List<PackagingUsageInputDto>())
+                    .GroupBy(p => p.UomId)
+                    .ToDictionary(g => g.Key, g => g.First().UsedQuantity);
+
+                foreach (var uomId in packagingUomIds)
+                {
+                    var box = await _context.UOMs.FirstAsync(u => u.Id == uomId);
+                    var fromLoc = box.LocationId;
+                    var fromShelf = box.ShelfId;
+                    var usedQty = usageByUom.GetValueOrDefault(uomId, 0m);
+
+                    if (usedQty < 0 || usedQty > box.Quantity)
+                        throw new InvalidOperationException(
+                            $"Used quantity ({usedQty}) for packaging box {box.Barcode} must be between 0 and {box.Quantity}");
+
+                    if (usedQty == 0)
+                    {
+                        // Nothing used — box goes back to FillingAccepted untouched
+                        box.LocationId = LocationIds.FillingAccepted;
+                        box.ShelfId = null;
+
+                        _context.StockMoves.Add(new StockMove
+                        {
+                            UomId = box.Id,
+                            FromLocationId = fromLoc,
+                            ToLocationId = LocationIds.FillingAccepted,
+                            FromShelfId = fromShelf,
+                            ToShelfId = null,
+                            Quantity = box.Quantity,
+                            MoveType = StockMoveTypes.Manual,
+                            SourceType = StockMoveSources.FillingOrder,
+                            SourceId = order.Id,
+                            Reason = "Filling order: packaging unused, returned",
+                            MoveDate = DateTime.UtcNow,
+                            UserId = userId
+                        });
+                    }
+                    else if (usedQty == box.Quantity)
+                    {
+                        // Fully used — moves to Consumed with quantity PRESERVED
+                        box.LocationId = LocationIds.Consumed;
+                        box.ShelfId = null;
+
+                        _context.StockMoves.Add(new StockMove
+                        {
+                            UomId = box.Id,
+                            FromLocationId = fromLoc,
+                            ToLocationId = LocationIds.Consumed,
+                            FromShelfId = fromShelf,
+                            ToShelfId = null,
+                            Quantity = box.Quantity,
+                            MoveType = StockMoveTypes.Manual,
+                            SourceType = StockMoveSources.FillingOrder,
+                            SourceId = order.Id,
+                            Reason = "Filling order: packaging used",
+                            MoveDate = DateTime.UtcNow,
+                            UserId = userId
+                        });
+                    }
+                    else
+                    {
+                        // Partial — split: used child → Consumed, leftover parent → FillingAccepted
+                        var nextNumber = (await _context.UOMs
+                            .Where(u => u.Kind == UOMKinds.Material)
+                            .Select(u => (long?)u.Number)
+                            .MaxAsync() ?? 0L) + 1;
+
+                        var usedChild = new UOM
+                        {
+                            Barcode = nextNumber.ToString("D8"),
+                            Number = nextNumber,
+                            Kind = UOMKinds.Material,
+                            MaterialId = box.MaterialId,
+                            Lot = box.Lot,
+                            Quantity = usedQty,
+                            LocationId = LocationIds.Consumed,
+                            ShelfId = null,
+                            ParentUomId = box.Id
+                        };
+                        _context.UOMs.Add(usedChild);
+                        await _context.SaveChangesAsync();
+
+                        _context.StockMoves.Add(new StockMove
+                        {
+                            UomId = usedChild.Id,
+                            FromLocationId = fromLoc,
+                            ToLocationId = LocationIds.Consumed,
+                            FromShelfId = fromShelf,
+                            ToShelfId = null,
+                            Quantity = usedQty,
+                            MoveType = StockMoveTypes.Split,
+                            SourceType = StockMoveSources.FillingOrder,
+                            SourceId = order.Id,
+                            Reason = "Filling order: packaging used",
+                            MoveDate = DateTime.UtcNow,
+                            UserId = userId
+                        });
+
+                        // Parent keeps unused portion → FillingAccepted
+                        box.Quantity -= usedQty;
+                        box.LocationId = LocationIds.FillingAccepted;
+                        box.ShelfId = null;
+
+                        _context.StockMoves.Add(new StockMove
+                        {
+                            UomId = box.Id,
+                            FromLocationId = fromLoc,
+                            ToLocationId = LocationIds.FillingAccepted,
+                            FromShelfId = fromShelf,
+                            ToShelfId = null,
+                            Quantity = box.Quantity,
+                            MoveType = StockMoveTypes.Manual,
+                            SourceType = StockMoveSources.FillingOrder,
+                            SourceId = order.Id,
+                            Reason = "Filling order: packaging leftover, returned",
+                            MoveDate = DateTime.UtcNow,
+                            UserId = userId
+                        });
+                    }
+                }
                 order.Status = FillingOrderStatuses.Executed;
                 await _context.SaveChangesAsync();
                 await tx.CommitAsync();
@@ -901,6 +1109,7 @@ namespace neotonic.Controllers
             var query = _context.FillingOrders
                 .Include(o => o.SellableProduct).ThenInclude(p => p.SourceProduct)
                 .Include(o => o.FillingMaterial)
+                .Include(o => o.PackagingMaterials).ThenInclude(p => p.Material)
                 .Include(o => o.AdditionalMaterials).ThenInclude(a => a.Material)
                 .Include(o => o.ReleaseOrders).ThenInclude(r => r.TransferOrder!).ThenInclude(t => t.FromLocation)
                 .Include(o => o.ReleaseOrders).ThenInclude(r => r.TransferOrder!).ThenInclude(t => t.ToLocation)
@@ -997,6 +1206,7 @@ namespace neotonic.Controllers
             var order = await _context.FillingOrders
                 .Include(o => o.SellableProduct).ThenInclude(p => p.SourceProduct)
                 .Include(o => o.FillingMaterial)
+                .Include(o => o.PackagingMaterials).ThenInclude(p => p.Material)
                 .Include(o => o.AdditionalMaterials).ThenInclude(a => a.Material)
                 .Include(o => o.ReleaseOrders).ThenInclude(r => r.TransferOrder!).ThenInclude(t => t.FromLocation)
                 .Include(o => o.ReleaseOrders).ThenInclude(r => r.TransferOrder!).ThenInclude(t => t.ToLocation)
@@ -1116,6 +1326,24 @@ namespace neotonic.Controllers
                     Units = s.Units,
                     Reason = s.Reason,
                     CreatedAt = s.CreatedAt
+                }).ToList(),
+                PackagingMaterials = o.PackagingMaterials.Select(pm => new PackagingMaterialResponseDto
+                {
+                    MaterialId = pm.MaterialId,
+                    MaterialNumber = pm.Material.MaterialNumber,
+                    MaterialNameEn = pm.Material.NameEn,
+                    MaterialNameAr = pm.Material.NameAr,
+                    Uoms = o.ReleaseOrders
+        .Where(r => r.TransferOrder != null
+                 && r.TransferOrder.Kind == UOMKinds.Material
+                 && r.TransferOrder.MaterialId == pm.MaterialId)
+        .SelectMany(r => r.TransferOrder!.Lines.Select(l => new PackagingUomResponseDto
+        {
+            UomId = l.UomId,
+            UomBarcode = l.Uom?.Barcode ?? string.Empty,
+            Quantity = l.Uom?.Quantity ?? 0m
+        }))
+        .ToList()
                 }).ToList()
             };
         }
