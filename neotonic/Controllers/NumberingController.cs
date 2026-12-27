@@ -75,6 +75,10 @@ namespace neotonic.Controllers
                     await NextStringAsync(_context.ScaleEqualizations.Select(x => x.Number)),
                 NumberingEntities.CleaningRequest =>
                     await NextStringAsync(_context.CleaningRequests.Select(x => x.Number)),
+                NumberingEntities.SampleSupplier =>
+                    await NextStringAsync(_context.Samples
+                        .Where(s => s.SampleType == SampleTypes.Supplier)
+                        .Select(s => s.Number)),
 
                 _ => null
             };

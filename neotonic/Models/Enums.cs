@@ -254,5 +254,6 @@ namespace neotonic.Models
         CertificateOfAnalysis = 17,
         ScaleEqualization = 18,
         CleaningRequest = 19,
+        SampleSupplier = 20,
     }
 }
