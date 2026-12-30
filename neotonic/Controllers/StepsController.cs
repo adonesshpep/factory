@@ -1,4 +1,4 @@
-﻿using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
@@ -33,11 +33,11 @@ namespace neotonic.Controllers
             var nameAr = dto.StepNameAr?.Trim();
 
             if (!BilingualFieldResolver.TryResolve(nameEn, nameAr, out var resolvedEn, out var resolvedAr))
-                return BadRequest(new { message = "At least one of English Name or Arabic Name must be provided" });
+                return BadRequest(new { message = "At least one of English Name or Arabic Name must be provided|يجب توفير الاسم بالإنجليزية أو بالعربية على الأقل" });
 
             var stepType = await _context.StepTypes.FindAsync(dto.StepTypeId);
             if (stepType is null || !stepType.IsActive)
-                return BadRequest(new { message = "Step type does not exist or is inactive" });
+                return BadRequest(new { message = "Step type does not exist or is inactive|نوع الخطوة غير موجود أو غير نشط" });
 
             var color = dto.Color?.Trim();
             if (color is null) color = "#FFFFFF";
@@ -56,7 +56,7 @@ namespace neotonic.Controllers
             {
                 var boxPath = await _context.BoxPaths.FindAsync(dto.BoxPathId);
                 if (boxPath is null || !boxPath.IsActive)
-                    return BadRequest(new { message = "Box path does not exist or is inactive" });
+                    return BadRequest(new { message = "Box path does not exist or is inactive|مسار الصندوق غير موجود أو غير نشط" });
                 step.BoxPathId = boxPath.Id;
             }
 
@@ -64,9 +64,9 @@ namespace neotonic.Controllers
             {
                 var vLoc = await _context.Locations.FindAsync(dto.VirtualLocationId.Value);
                 if (vLoc is null || !vLoc.IsActive)
-                    return BadRequest(new { message = "Virtual location does not exist or is inactive" });
+                    return BadRequest(new { message = "Virtual location does not exist or is inactive|Virtual location غير موجود أو غير نشط" });
                 if (vLoc.Kind != LocationKinds.Transient)
-                    return BadRequest(new { message = "Location is not a transient virtual location" });
+                    return BadRequest(new { message = "Location is not a transient virtual location|الموقع ليس موقعاً افتراضياً انتقالياً" });
                 step.VirtualLocationId = vLoc.Id;
             }
 
@@ -82,7 +82,7 @@ namespace neotonic.Controllers
                     sqlEx.Message.Contains("ix_steps_step_name_en") ? "English name" :
                     sqlEx.Message.Contains("ix_steps_step_name_ar") ? "Arabic name" :
                     "value";
-                return Conflict(new { message = $"A step with this {field} already exists" });
+                return Conflict(new { message = $"A step with this {field} already exists|الخطوة بهذا هذا الحقل موجود بالفعل" });
             }
 
             await _auditLogService.LogAsync(
@@ -97,7 +97,7 @@ namespace neotonic.Controllers
         public async Task<IActionResult> Update(int id, UpdateStepDto dto)
         {
             var step = await _context.Steps.FindAsync(id);
-            if (step is null) return NotFound(new { message = "Step not found" });
+            if (step is null) return NotFound(new { message = "Step not found|الخطوة غير موجود" });
 
             var nameEn = string.IsNullOrWhiteSpace(dto.StepNameEn) ? null : dto.StepNameEn.Trim();
             var nameAr = string.IsNullOrWhiteSpace(dto.StepNameAr) ? null : dto.StepNameAr.Trim();
@@ -115,7 +115,7 @@ namespace neotonic.Controllers
             {
                 var boxPath = await _context.BoxPaths.FindAsync(dto.BoxPathId);
                 if (boxPath is null || !boxPath.IsActive)
-                    return BadRequest(new { message = "Box path does not exist or is inactive" });
+                    return BadRequest(new { message = "Box path does not exist or is inactive|مسار الصندوق غير موجود أو غير نشط" });
                 step.BoxPathId = boxPath.Id;
             }
 
@@ -123,7 +123,7 @@ namespace neotonic.Controllers
             {
                 var stepType = await _context.StepTypes.FindAsync(dto.StepTypeId.Value);
                 if (stepType is null || !stepType.IsActive)
-                    return BadRequest(new { message = "Step type does not exist or is inactive" });
+                    return BadRequest(new { message = "Step type does not exist or is inactive|نوع الخطوة غير موجود أو غير نشط" });
                 step.StepTypeId = stepType.Id;
             }
 
@@ -131,9 +131,9 @@ namespace neotonic.Controllers
             {
                 var vLoc = await _context.Locations.FindAsync(dto.VirtualLocationId.Value);
                 if (vLoc is null || !vLoc.IsActive)
-                    return BadRequest(new { message = "Virtual location does not exist or is inactive" });
+                    return BadRequest(new { message = "Virtual location does not exist or is inactive|Virtual location غير موجود أو غير نشط" });
                 if (vLoc.Kind != LocationKinds.Transient)
-                    return BadRequest(new { message = "Location is not a transient virtual location" });
+                    return BadRequest(new { message = "Location is not a transient virtual location|الموقع ليس موقعاً افتراضياً انتقالياً" });
                 step.VirtualLocationId = vLoc.Id;
             }
 
@@ -145,7 +145,7 @@ namespace neotonic.Controllers
                     sqlEx.Message.Contains("ix_steps_step_name_en") ? "English name" :
                     sqlEx.Message.Contains("ix_steps_step_name_ar") ? "Arabic name" :
                     "value";
-                return Conflict(new { message = $"A step with this {field} already exists" });
+                return Conflict(new { message = $"A step with this {field} already exists|الخطوة بهذا هذا الحقل موجود بالفعل" });
             }
 
             await _auditLogService.LogAsync(
@@ -185,7 +185,7 @@ namespace neotonic.Controllers
         public async Task<IActionResult> ChangeStatus(int id, ChangeStatusDto dto)
         {
             var step = await _context.Steps.FindAsync(id);
-            if (step is null) return NotFound(new { message = "Step not found" });
+            if (step is null) return NotFound(new { message = "Step not found|الخطوة غير موجود" });
 
             step.IsActive = dto.IsActive;
             await _context.SaveChangesAsync();
@@ -195,7 +195,7 @@ namespace neotonic.Controllers
                 $"{(dto.IsActive ? "Activated" : "Deactivated")} step '{step.StepNameEn}' / '{step.StepNameAr}' (Id: {step.Id})",
                 HttpContext.Connection.RemoteIpAddress?.ToString());
 
-            return Ok(new { message = $"Step {(dto.IsActive ? "activated" : "deactivated")} successfully" });
+            return Ok(new { message = $"Step {(dto.IsActive ? "activated" : "deactivated")} successfully|الخطوة {(dto.IsActive ? "تم تفعيله" : "تم تعطيله")} بنجاح" });
         }
 
         [Authorize(Roles = "Admin")]
@@ -203,7 +203,7 @@ namespace neotonic.Controllers
         public async Task<IActionResult> Delete(int id)
         {
             var step = await _context.Steps.FindAsync(id);
-            if (step is null) return NotFound(new { message = "Step not found" });
+            if (step is null) return NotFound(new { message = "Step not found|الخطوة غير موجود" });
 
             _context.Steps.Remove(step);
 
@@ -219,7 +219,7 @@ namespace neotonic.Controllers
                 $"Deleted step '{step.StepNameEn}' / '{step.StepNameAr}' (Id: {step.Id}, Number: {step.StepNumber})",
                 HttpContext.Connection.RemoteIpAddress?.ToString());
 
-            return Ok(new { message = "Step deleted successfully" });
+            return Ok(new { message = "Step deleted successfully|تم حذف الخطوة بنجاح" });
         }
 
         private async Task<StepResponseDto> ToResponseDto(Step step)

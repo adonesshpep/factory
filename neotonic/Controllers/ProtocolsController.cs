@@ -1,4 +1,4 @@
-﻿using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Data.SqlClient;
@@ -35,12 +35,12 @@ namespace neotonic.Controllers
 
             if (!BilingualFieldResolver.TryResolve(nameEn, nameAr, out var resolvedEn, out var resolvedAr))
             {
-                return BadRequest(new { message = "At least one of English Name or Arabic Name must be provided" });
+                return BadRequest(new { message = "At least one of English Name or Arabic Name must be provided|يجب توفير الاسم بالإنجليزية أو بالعربية على الأقل" });
             }
             var StepType = await _context.StepTypes.FindAsync(dto.StepTypeId);
             if (StepType is null || !StepType.IsActive)
             {
-                return NotFound(new { message = "Protocol Type does not exist or is inactive" });
+                return NotFound(new { message = "Protocol Type does not exist or is inactive|Protocol Type غير موجود أو غير نشط" });
             }
             var protocol = new Protocol
             {
@@ -57,7 +57,7 @@ namespace neotonic.Controllers
             }
             catch (DbUpdateException ex) when (ex.InnerException is SqlException sqlEx && sqlEx.Number is 2601 or 2627)
             {
-                return Conflict(new { message = $"A  protocol with this {FieldFromIndex(sqlEx.Message)} already exists" });
+                return Conflict(new { message = $"A  protocol with this {FieldFromIndex(sqlEx.Message)} already exists|بروتوكول بهذا الحقل موجود بالفعل" });
             }
 
             await _auditLogService.LogAsync(
@@ -85,7 +85,7 @@ namespace neotonic.Controllers
             var protocol = await _context.Protocols.FindAsync(id);
             if (protocol is null)
             {
-                return NotFound(new { message = "Protocol not found" });
+                return NotFound(new { message = "Protocol not found|البروتوكول غير موجود" });
             }
 
             if (!string.IsNullOrWhiteSpace(dto.ProtocolNumber))
@@ -100,7 +100,7 @@ namespace neotonic.Controllers
                 var StepType = await _context.StepTypes.FindAsync(dto.StepTypeId);
                 if (StepType is null || !StepType.IsActive)
                 {
-                    return NotFound(new { message = "Protocol Type does not exist or is inactive" });
+                    return NotFound(new { message = "Protocol Type does not exist or is inactive|Protocol Type غير موجود أو غير نشط" });
                 }
                 protocol.StepTypeId = StepType.Id;
             }
@@ -110,7 +110,7 @@ namespace neotonic.Controllers
                 }
                 catch (DbUpdateException ex) when (ex.InnerException is SqlException sqlEx && sqlEx.Number is 2601 or 2627)
                 {
-                    return Conflict(new { message = $"A protocol with this {FieldFromIndex(sqlEx.Message)} already exists" });
+                    return Conflict(new { message = $"A protocol with this {FieldFromIndex(sqlEx.Message)} already exists|البروتوكول بهذا هذا الحقل موجود بالفعل" });
                 }
 
             await _auditLogService.LogAsync(
@@ -172,7 +172,7 @@ namespace neotonic.Controllers
             var protocol = await _context.Protocols.FindAsync(id);
             if (protocol is null)
             {
-                return NotFound(new { message = "Protocol not found" });
+                return NotFound(new { message = "Protocol not found|البروتوكول غير موجود" });
             }
 
             return Ok(await ToResponseDto(protocol));
@@ -183,12 +183,12 @@ namespace neotonic.Controllers
             var protocol = await _context.Protocols.FindAsync(id);
             if (protocol is null)
             {
-                return NotFound(new { message = "Protocol not found" });
+                return NotFound(new { message = "Protocol not found|البروتوكول غير موجود" });
             }
 
             //if (dto.StepIds.Distinct().Count() != dto.StepIds.Count)
             //{
-            //    return BadRequest(new { message = "The same step cannot appear twice in one protocol" });
+            //    return BadRequest(new { message = "The same step cannot appear twice in one protocol|لا يمكن تكرار نفس الخطوة في بروتوكول واحد" });
             //}
 
             var steps = new List<Step>();
@@ -197,7 +197,7 @@ namespace neotonic.Controllers
                 var step = await _context.Steps.FindAsync(stepId);
                 if (step is null || !step.IsActive)
                 {
-                    return BadRequest(new { message = $"Step {stepId} does not exist or is inactive" });
+                    return BadRequest(new { message = $"Step {stepId} does not exist or is inactive|Step {stepId} غير موجود أو غير نشط" });
                 }
                 steps.Add(step);
             }
@@ -235,7 +235,7 @@ namespace neotonic.Controllers
             var protocol = await _context.Protocols.FindAsync(id);
             if (protocol is null)
             {
-                return NotFound(new { message = "Protocol not found" });
+                return NotFound(new { message = "Protocol not found|البروتوكول غير موجود" });
             }
 
             protocol.IsActive = dto.IsActive;
@@ -247,7 +247,7 @@ namespace neotonic.Controllers
                 $"{(dto.IsActive ? "Activated" : "Deactivated")} protocol '{protocol.NameEn}' / '{protocol.NameAr}' (Id: {protocol.Id})",
                 HttpContext.Connection.RemoteIpAddress?.ToString());
 
-            return Ok(new { message = $"Protocol {(dto.IsActive ? "activated" : "deactivated")} successfully" });
+            return Ok(new { message = $"Protocol {(dto.IsActive ? "activated" : "deactivated")} successfully|البروتوكول {(dto.IsActive ? "تم تفعيله" : "تم تعطيله")} بنجاح" });
         }
 
         [Authorize(Roles = "Admin")]
@@ -257,7 +257,7 @@ namespace neotonic.Controllers
             var protocol = await _context.Protocols.FindAsync(id);
             if (protocol is null)
             {
-                return NotFound(new { message = "Protocol not found" });
+                return NotFound(new { message = "Protocol not found|البروتوكول غير موجود" });
             }
 
             _context.Protocols.Remove(protocol);
@@ -277,7 +277,7 @@ namespace neotonic.Controllers
                 $"Deleted protocol '{protocol.NameEn}' / '{protocol.NameAr}' (Id: {protocol.Id}, Number: {protocol.ProtocolNumber})",
                 HttpContext.Connection.RemoteIpAddress?.ToString());
 
-            return Ok(new { message = "protocol deleted successfully" });
+            return Ok(new { message = "protocol deleted successfully|تم حذف البروتوكول بنجاح" });
         }
 
         private async Task<ProtocolResponseDto> ToResponseDto(Protocol protocol)

@@ -1,4 +1,4 @@
-﻿using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
@@ -37,7 +37,7 @@ namespace neotonic.Controllers
             foreach (var role in rolesToAssign)
             {
                 if (!await _roleManager.RoleExistsAsync(role))
-                    return BadRequest(new { message = $"Role '{role}' does not exist" });
+                    return BadRequest(new { message = $"Role '{role}' does not exist|الدور '{role}' غير موجود" });
             }
 
             using var transaction = await _context.Database.BeginTransactionAsync();
@@ -62,7 +62,7 @@ namespace neotonic.Controllers
             if (!roleResult.Succeeded)
             {
                 await transaction.RollbackAsync();
-                return BadRequest(new { message = "Failed to assign roles", errors = roleResult.Errors });
+                return BadRequest(new { message = "Failed to assign roles|فشل في تعيين الأدوار", errors = roleResult.Errors });
             }
 
             await transaction.CommitAsync();
@@ -73,7 +73,7 @@ namespace neotonic.Controllers
                 $"Created user {user.UserName} with roles: {string.Join(", ", rolesToAssign)}",
                 HttpContext.Connection.RemoteIpAddress?.ToString());
 
-            return Ok(new { message = "User created successfully", userId = user.Id });
+            return Ok(new { message = "User created successfully|تم إنشاء المستخدم بنجاح", userId = user.Id });
         }
         [Authorize(Roles = "Admin")]
         [HttpGet("index")]
@@ -118,12 +118,12 @@ namespace neotonic.Controllers
             var user=await _userManager.FindByIdAsync(userId);
             if(user is null)
             {
-                return NotFound(new { message = "User Not Found" });
+                return NotFound(new { message = "User Not Found|المستخدم غير موجود" });
             }
             var targetRoles = await _userManager.GetRolesAsync(user);
             if (targetRoles.Contains("Admin"))
             {
-                return BadRequest(new { message = "Admin accounts cannot be deleted by another admin. Use the self-delete endpoint instead." });
+                return BadRequest(new { message = "Admin accounts cannot be deleted by another admin. Use the self-delete endpoint instead.|لا يمكن لمسؤول حذف حساب مسؤول آخر. استخدم نقطة الحذف الذاتي بدلاً من ذلك." });
             }
             // the real deletion is here
             var result = await _userManager.DeleteAsync(user);
@@ -131,7 +131,7 @@ namespace neotonic.Controllers
             if (!result.Succeeded)
                 return BadRequest(result.Errors);
             await _auditLogService.LogAsync(User,"DeleteUser",$"Deleted user {user.UserName} ({user.Email})",HttpContext.Connection.RemoteIpAddress?.ToString());
-            return Ok(new { message = "User deleted successfully" });
+            return Ok(new { message = "User deleted successfully|تم حذف المستخدم بنجاح" });
         }
         [Authorize(Roles = "Admin")]
         [HttpPut("status/{id:guid}")]
@@ -140,7 +140,7 @@ namespace neotonic.Controllers
             var user = await _userManager.FindByIdAsync(id);
             if (user is null)
             {
-                return NotFound(new { message = "User not found" });
+                return NotFound(new { message = "User not found|المستخدم غير موجود" });
             }
 
             if (!dto.IsActive)
@@ -154,7 +154,7 @@ namespace neotonic.Controllers
                     // if this admin is currently active and is the only active one, block deactivation
                     if (user.IsActive && activeAdminCount <= 1)
                     {
-                        return BadRequest(new { message = "Cannot deactivate the last remaining active admin account" });
+                        return BadRequest(new { message = "Cannot deactivate the last remaining active admin account|لا يمكن تعطيل آخر حساب مسؤول نشط متبقٍ" });
                     }
                 }
             }
@@ -171,7 +171,7 @@ namespace neotonic.Controllers
                 $"{(dto.IsActive ? "Activated" : "Deactivated")} user {user.UserName}",
                 HttpContext.Connection.RemoteIpAddress?.ToString());
 
-            return Ok(new { message = $"User {(dto.IsActive ? "activated" : "deactivated")} successfully" });
+            return Ok(new { message = $"User {(dto.IsActive ? "activated" : "deactivated")} successfully|المستخدم {(dto.IsActive ? "تم تفعيله" : "تم تعطيله")} بنجاح" });
         }
         [Authorize(Policy = "ActiveUser")]
         [HttpPost("change-password")]
@@ -181,14 +181,14 @@ namespace neotonic.Controllers
             if (userId is null) return Unauthorized();
 
             var user = await _userManager.FindByIdAsync(userId);
-            if (user is null) return NotFound(new { message = "User not found" });
-            if (!user.IsActive) return Unauthorized(new { message = "Account is deactivated" });
+            if (user is null) return NotFound(new { message = "User not found|المستخدم غير موجود" });
+            if (!user.IsActive) return Unauthorized(new { message = "Account is deactivated|الحساب معطل" });
 
             if (dto.NewPassword != dto.ConfirmNewPassword)
-                return BadRequest(new { message = "New password and confirmation do not match" });
+                return BadRequest(new { message = "New password and confirmation do not match|كلمة المرور الجديدة وتأكيدها غير متطابقين" });
 
             if (dto.NewPassword == dto.OldPassword)
-                return BadRequest(new { message = "New password must be different from the old password" });
+                return BadRequest(new { message = "New password must be different from the old password|يجب أن تكون كلمة المرور الجديدة مختلفة عن القديمة" });
 
             var result = await _userManager.ChangePasswordAsync(user, dto.OldPassword, dto.NewPassword);
             if (!result.Succeeded)
@@ -203,7 +203,7 @@ namespace neotonic.Controllers
                 $"User {user.UserName} changed their password",
                 HttpContext.Connection.RemoteIpAddress?.ToString());
 
-            return Ok(new { message = "Password changed successfully" });
+            return Ok(new { message = "Password changed successfully|تم تغيير كلمة المرور بنجاح" });
         }
         [Authorize(Roles ="Admin")]
         [HttpDelete("me")]
@@ -215,7 +215,7 @@ namespace neotonic.Controllers
 
             var user = await _userManager.FindByIdAsync(currentUserId);
             if (user is null)
-                return NotFound(new { message = "User not found" });
+                return NotFound(new { message = "User not found|المستخدم غير موجود" });
 
             // Confirm this really is an admin path (defensive check — should always be true given [Authorize(Roles = "Admin")])
             var roles = await _userManager.GetRolesAsync(user);
@@ -224,7 +224,7 @@ namespace neotonic.Controllers
                 var adminUsers = await _userManager.GetUsersInRoleAsync("Admin");
                 if (adminUsers.Count <= 1)
                 {
-                    return BadRequest(new { message = "Cannot delete the last remaining admin account" });
+                    return BadRequest(new { message = "Cannot delete the last remaining admin account|لا يمكن حذف آخر حساب مسؤول متبقٍ" });
                 }
             }
 
@@ -239,7 +239,7 @@ namespace neotonic.Controllers
                 $"Admin {user.UserName} deleted their own account",
                 HttpContext.Connection.RemoteIpAddress?.ToString());
 
-            return Ok(new { message = "Account deleted successfully" });
+            return Ok(new { message = "Account deleted successfully|تم حذف الحساب بنجاح" });
         }
 
     }

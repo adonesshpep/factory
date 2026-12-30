@@ -1,4 +1,4 @@
-﻿using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
@@ -38,10 +38,10 @@ namespace neotonic.Controllers
                 .Include(s => s.ContractReview).ThenInclude(cr => cr!.RFQ).ThenInclude(r => r.Material).ThenInclude(m => m.MaterialType)
                 .FirstOrDefaultAsync(s => s.Id == dto.SampleId);
             if (sample is null || !sample.IsActive)
-                return BadRequest(new { message = "Sample does not exist or is inactive" });
+                return BadRequest(new { message = "Sample does not exist or is inactive|العينة غير موجود أو غير نشط" });
 
             if (sample.SampleType != SampleTypes.Supplier && sample.SampleType != SampleTypes.Delivery)
-                return BadRequest(new { message = "Filling certificate only supports supplier and delivery samples" });
+                return BadRequest(new { message = "Filling certificate only supports supplier and delivery samples|شهادة التعبئة تدعم فقط عينات المورد وعينات التسليم" });
 
             // Must be a filling-material sample
             var materialType = sample.SampleType == SampleTypes.Supplier
@@ -49,7 +49,7 @@ namespace neotonic.Controllers
                 : sample.Uom?.Material?.MaterialType;
             if (materialType is null || !(materialType.NameEn.Contains("filling", StringComparison.OrdinalIgnoreCase)
                                           || materialType.NameAr.Contains("تعبئة", StringComparison.Ordinal)))
-                return BadRequest(new { message = "Filling certificate can only be created for filling-material samples" });
+                return BadRequest(new { message = "Filling certificate can only be created for filling-material samples|لا يمكن إنشاء شهادة تعبئة إلا لعينات مواد التعبئة" });
 
             var cert = new FillingCertificate
             {
@@ -63,7 +63,7 @@ namespace neotonic.Controllers
 
             try { _context.FillingCertificates.Add(cert); await _context.SaveChangesAsync(); }
             catch (DbUpdateException ex) when (ex.InnerException is SqlException sqlEx && sqlEx.Number is 2601 or 2627)
-            { return Conflict(new { message = "A filling certificate with this number already exists" }); }
+            { return Conflict(new { message = "A filling certificate with this number already exists|شهادة تعبئة بهذا الرقم موجودة بالفعل" }); }
 
             await _audit.LogAsync(User, "CreateFillingCertificate",
                 $"Created filling certificate '{cert.Number}' for sample {sample.Number} (Id: {cert.Id})",
@@ -77,7 +77,7 @@ namespace neotonic.Controllers
         public async Task<IActionResult> Update(int id, UpdateFillingCertificateDto dto)
         {
             var cert = await _context.FillingCertificates.FindAsync(id);
-            if (cert is null) return NotFound(new { message = "Filling certificate not found" });
+            if (cert is null) return NotFound(new { message = "Filling certificate not found|شهادة التعبئة غير موجود" });
 
             if (dto.Notes != null)
                 cert.Notes = string.IsNullOrWhiteSpace(dto.Notes) ? null : dto.Notes.Trim();
@@ -99,7 +99,7 @@ namespace neotonic.Controllers
             var cert = await _context.FillingCertificates
                 .Include(c => c.Sample)
                 .FirstOrDefaultAsync(c => c.Id == id);
-            if (cert is null) return NotFound(new { message = "Filling certificate not found" });
+            if (cert is null) return NotFound(new { message = "Filling certificate not found|شهادة التعبئة غير موجود" });
 
             var match = dto.MatchSpecifications!.Value;
 
@@ -115,7 +115,7 @@ namespace neotonic.Controllers
                     if (sample.UomId is null)
                     {
                         await tx.RollbackAsync();
-                        return BadRequest(new { message = "Delivery sample is not linked to a box" });
+                        return BadRequest(new { message = "Delivery sample is not linked to a box|عينة التسليم غير مرتبطة بصندوق" });
                     }
 
                     var box = await _context.UOMs
@@ -125,7 +125,7 @@ namespace neotonic.Controllers
                     if (box is null)
                     {
                         await tx.RollbackAsync();
-                        return BadRequest(new { message = "Box for this sample no longer exists" });
+                        return BadRequest(new { message = "Box for this sample no longer exists|الصندوق الخاص بهذه العينة لم يعد موجوداً" });
                     }
 
                     // Reservation guard
@@ -134,14 +134,14 @@ namespace neotonic.Controllers
                     if (hasDoneReservation)
                     {
                         await tx.RollbackAsync();
-                        return Conflict(new { message = "Box is reserved on a Done transfer order" });
+                        return Conflict(new { message = "Box is reserved on a Done transfer order|الصندوق محجوز في أمر تحويل مكتمل" });
                     }
 
                     // Current zone guard
                     if (box.Location.Kind != LocationKinds.Inventory || box.Location.Zone is null)
                     {
                         await tx.RollbackAsync();
-                        return Conflict(new { message = "Box is not in a real inventory zone; cannot apply certificate result" });
+                        return Conflict(new { message = "Box is not in a real inventory zone; cannot apply certificate result|الصندوق ليس في منطقة مخزون فعلية، لا يمكن تطبيق نتيجة الشهادة" });
                     }
 
                     var invId = box.Location.InventoryId!.Value;
@@ -151,7 +151,7 @@ namespace neotonic.Controllers
                     if (targetLocation is null)
                     {
                         await tx.RollbackAsync();
-                        return Conflict(new { message = "Target zone is missing from the inventory" });
+                        return Conflict(new { message = "Target zone is missing from the inventory|منطقة الهدف مفقودة من المخزون" });
                     }
 
                     if (box.LocationId != targetLocation.Id || box.ShelfId is not null)
@@ -249,7 +249,7 @@ namespace neotonic.Controllers
         public async Task<IActionResult> GetOne(int id)
         {
             var exists = await _context.FillingCertificates.AnyAsync(c => c.Id == id);
-            if (!exists) return NotFound(new { message = "Filling certificate not found" });
+            if (!exists) return NotFound(new { message = "Filling certificate not found|شهادة التعبئة غير موجود" });
             return Ok(await ToResponseDto(id));
         }
 
@@ -259,7 +259,7 @@ namespace neotonic.Controllers
         public async Task<IActionResult> ChangeStatus(int id, DTOs.ChangeStatusDto dto)
         {
             var cert = await _context.FillingCertificates.FindAsync(id);
-            if (cert is null) return NotFound(new { message = "Filling certificate not found" });
+            if (cert is null) return NotFound(new { message = "Filling certificate not found|شهادة التعبئة غير موجود" });
 
             cert.IsActive = dto.IsActive;
             await _context.SaveChangesAsync();
@@ -268,7 +268,7 @@ namespace neotonic.Controllers
                 $"{(dto.IsActive ? "Activated" : "Deactivated")} filling certificate '{cert.Number}' (Id: {cert.Id})",
                 HttpContext.Connection.RemoteIpAddress?.ToString());
 
-            return Ok(new { message = $"Filling certificate {(dto.IsActive ? "activated" : "deactivated")} successfully" });
+            return Ok(new { message = $"Filling certificate {(dto.IsActive ? "activated" : "deactivated")} successfully|شهادة التعبئة {(dto.IsActive ? "تم تفعيله" : "تم تعطيله")} بنجاح" });
         }
 
         [Authorize(Roles = "Admin")]
@@ -276,7 +276,7 @@ namespace neotonic.Controllers
         public async Task<IActionResult> Delete(int id)
         {
             var cert = await _context.FillingCertificates.FindAsync(id);
-            if (cert is null) return NotFound(new { message = "Filling certificate not found" });
+            if (cert is null) return NotFound(new { message = "Filling certificate not found|شهادة التعبئة غير موجود" });
 
             _context.FillingCertificates.Remove(cert);
             try { await _context.SaveChangesAsync(); }
@@ -286,7 +286,7 @@ namespace neotonic.Controllers
                 $"Deleted filling certificate '{cert.Number}' (Id: {cert.Id})",
                 HttpContext.Connection.RemoteIpAddress?.ToString());
 
-            return Ok(new { message = "Filling certificate deleted successfully" });
+            return Ok(new { message = "Filling certificate deleted successfully|تم حذف شهادة التعبئة بنجاح" });
         }
 
         // ---- Helpers ----

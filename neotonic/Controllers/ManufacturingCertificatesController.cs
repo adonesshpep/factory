@@ -1,4 +1,4 @@
-﻿using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
@@ -47,29 +47,29 @@ namespace neotonic.Controllers
             var sample = await _context.Samples
                 .FirstOrDefaultAsync(s => s.Id == dto.SampleId);
             if (sample is null || !sample.IsActive)
-                return BadRequest(new { message = "Sample does not exist or is inactive" });
+                return BadRequest(new { message = "Sample does not exist or is inactive|العينة غير موجود أو غير نشط" });
             if (sample.SampleType != SampleTypes.Manufacturing && sample.SampleType != SampleTypes.Sedimentary)
-                return BadRequest(new { message = "Certificate requires a manufacturing or sedimentary sample" });
+                return BadRequest(new { message = "Certificate requires a manufacturing or sedimentary sample|الشهادة تتطلب عينة تصنيع أو عينة راسبية" });
             if (sample.ManufacturingOrderId != dto.ManufacturingOrderId)
-                return BadRequest(new { message = "Sample does not belong to the specified manufacturing order" });
+                return BadRequest(new { message = "Sample does not belong to the specified manufacturing order|العينة لا تنتمي إلى أمر التصنيع المحدد" });
 
             var order = await _context.ManufacturingOrders.FindAsync(dto.ManufacturingOrderId);
             if (order is null)
-                return BadRequest(new { message = "Manufacturing order does not exist" });
+                return BadRequest(new { message = "Manufacturing order does not exist|أمر التصنيع غير موجود" });
             if (order.ProtocolId is null)
-                return BadRequest(new { message = "Manufacturing order has no protocol" });
+                return BadRequest(new { message = "Manufacturing order has no protocol|أمر التصنيع لا يحتوي على بروتوكول" });
 
             var step = await _context.Steps.FindAsync(dto.StepId);
             if (step is null)
-                return BadRequest(new { message = "Step does not exist" });
+                return BadRequest(new { message = "Step does not exist|الخطوة غير موجود" });
 
             var stepInProtocol = await _context.ProtocolSteps
                 .AnyAsync(ps => ps.ProtocolId == order.ProtocolId.Value && ps.StepId == dto.StepId);
             if (!stepInProtocol)
-                return BadRequest(new { message = "Step does not belong to the manufacturing order's protocol" });
+                return BadRequest(new { message = "Step does not belong to the manufacturing order's protocol|الخطوة لا تنتمي إلى بروتوكول أمر التصنيع" });
 
             if (!await _context.Workers.AnyAsync(w => w.Id == dto.WorkerId && w.IsActive))
-                return BadRequest(new { message = "Worker does not exist or is inactive" });
+                return BadRequest(new { message = "Worker does not exist or is inactive|العامل غير موجود أو غير نشط" });
 
             var cert = new ManufacturingCertificate
             {
@@ -101,7 +101,7 @@ namespace neotonic.Controllers
             }
             catch (DbUpdateException ex) when (ex.InnerException is SqlException sqlEx && sqlEx.Number is 2601 or 2627)
             {
-                return Conflict(new { message = "A manufacturing certificate with this number already exists" });
+                return Conflict(new { message = "A manufacturing certificate with this number already exists|شهادة تصنيع بهذا الرقم موجودة بالفعل" });
             }
 
             await _audit.LogAsync(User, "CreateManufacturingCertificate",
@@ -120,15 +120,15 @@ namespace neotonic.Controllers
             var cert = await _context.ManufacturingCertificates
                 .Include(c => c.Fields)
                 .FirstOrDefaultAsync(c => c.Id == id);
-            if (cert is null) return NotFound(new { message = "Manufacturing certificate not found" });
+            if (cert is null) return NotFound(new { message = "Manufacturing certificate not found|شهادة التصنيع غير موجود" });
 
             if (cert.Result != AnalysisResults.Pending)
-                return Conflict(new { message = "Cannot edit the certificate after its result has been set" });
+                return Conflict(new { message = "Cannot edit the certificate after its result has been set|لا يمكن تعديل الشهادة بعد تحديد نتيجتها" });
 
             if (dto.WorkerId.HasValue)
             {
                 if (!await _context.Workers.AnyAsync(w => w.Id == dto.WorkerId.Value && w.IsActive))
-                    return BadRequest(new { message = "Worker does not exist or is inactive" });
+                    return BadRequest(new { message = "Worker does not exist or is inactive|العامل غير موجود أو غير نشط" });
                 cert.WorkerId = dto.WorkerId.Value;
             }
 
@@ -169,17 +169,17 @@ namespace neotonic.Controllers
         public async Task<IActionResult> SetResult(int id, SetManufacturingCertificateResultDto dto)
         {
             var cert = await _context.ManufacturingCertificates.FindAsync(id);
-            if (cert is null) return NotFound(new { message = "Manufacturing certificate not found" });
+            if (cert is null) return NotFound(new { message = "Manufacturing certificate not found|شهادة التصنيع غير موجود" });
 
             var result = dto.Result!.Value;
             var reason = string.IsNullOrWhiteSpace(dto.RejectionReason) ? null : dto.RejectionReason.Trim();
 
             if (result == AnalysisResults.Pending)
-                return BadRequest(new { message = "Result must be Accepted or Rejected; Pending cannot be set via this endpoint" });
+                return BadRequest(new { message = "Result must be Accepted or Rejected; Pending cannot be set via this endpoint|يجب أن تكون النتيجة مقبول أو مرفوض، لا يمكن تعيين قيد الانتظار عبر نقطة النهاية هذه" });
             if (result == AnalysisResults.Rejected && reason is null)
-                return BadRequest(new { message = "Rejection reason is required when the result is Rejected" });
+                return BadRequest(new { message = "Rejection reason is required when the result is Rejected|سبب الرفض مطلوب عندما تكون النتيجة مرفوض" });
             if (result != AnalysisResults.Rejected && reason is not null)
-                return BadRequest(new { message = "Rejection reason is only allowed when the result is Rejected" });
+                return BadRequest(new { message = "Rejection reason is only allowed when the result is Rejected|سبب الرفض مسموح فقط عندما تكون النتيجة مرفوض" });
 
             cert.Result = result;
             cert.RejectionReason = reason;
@@ -234,7 +234,7 @@ namespace neotonic.Controllers
         public async Task<IActionResult> GetOne(int id)
         {
             var exists = await _context.ManufacturingCertificates.AnyAsync(c => c.Id == id);
-            if (!exists) return NotFound(new { message = "Manufacturing certificate not found" });
+            if (!exists) return NotFound(new { message = "Manufacturing certificate not found|شهادة التصنيع غير موجود" });
             return Ok(await ToResponseDto(id));
         }
 
@@ -258,7 +258,7 @@ namespace neotonic.Controllers
         public async Task<IActionResult> ChangeStatus(int id, DTOs.ChangeStatusDto dto)
         {
             var cert = await _context.ManufacturingCertificates.FindAsync(id);
-            if (cert is null) return NotFound(new { message = "Manufacturing certificate not found" });
+            if (cert is null) return NotFound(new { message = "Manufacturing certificate not found|شهادة التصنيع غير موجود" });
 
             cert.IsActive = dto.IsActive;
             await _context.SaveChangesAsync();
@@ -267,7 +267,7 @@ namespace neotonic.Controllers
                 $"{(dto.IsActive ? "Activated" : "Deactivated")} manufacturing certificate '{cert.Number}' (Id: {cert.Id})",
                 HttpContext.Connection.RemoteIpAddress?.ToString());
 
-            return Ok(new { message = $"Manufacturing certificate {(dto.IsActive ? "activated" : "deactivated")} successfully" });
+            return Ok(new { message = $"Manufacturing certificate {(dto.IsActive ? "activated" : "deactivated")} successfully|شهادة التصنيع {(dto.IsActive ? "تم تفعيله" : "تم تعطيله")} بنجاح" });
         }
 
         [Authorize(Roles = "Admin")]
@@ -275,7 +275,7 @@ namespace neotonic.Controllers
         public async Task<IActionResult> Delete(int id)
         {
             var cert = await _context.ManufacturingCertificates.FindAsync(id);
-            if (cert is null) return NotFound(new { message = "Manufacturing certificate not found" });
+            if (cert is null) return NotFound(new { message = "Manufacturing certificate not found|شهادة التصنيع غير موجود" });
 
             _context.ManufacturingCertificates.Remove(cert);
             try { await _context.SaveChangesAsync(); }
@@ -288,7 +288,7 @@ namespace neotonic.Controllers
                 $"Deleted manufacturing certificate '{cert.Number}' (Id: {cert.Id})",
                 HttpContext.Connection.RemoteIpAddress?.ToString());
 
-            return Ok(new { message = "Manufacturing certificate deleted successfully" });
+            return Ok(new { message = "Manufacturing certificate deleted successfully|تم حذف شهادة التصنيع بنجاح" });
         }
 
         // ============================================================

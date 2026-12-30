@@ -1,4 +1,4 @@
-﻿using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Data.SqlClient;
@@ -33,7 +33,7 @@ namespace neotonic.Controllers
 
             if (!BilingualFieldResolver.TryResolve(nameEn, nameAr, out var resolvedEn, out var resolvedAr))
             {
-                return BadRequest(new { message = "At least one of English Name or Arabic Name must be provided" });
+                return BadRequest(new { message = "At least one of English Name or Arabic Name must be provided|يجب توفير الاسم بالإنجليزية أو بالعربية على الأقل" });
             }
 
             var stepType = new StepType
@@ -49,7 +49,7 @@ namespace neotonic.Controllers
             }
             catch (DbUpdateException ex) when (ex.InnerException is SqlException sqlEx && sqlEx.Number is 2601 or 2627)
             {
-                return Conflict(new { message = "A step type with this name already exists" });
+                return Conflict(new { message = "A step type with this name already exists|نوع خطوة بهذا الاسم موجود بالفعل" });
             }
 
             await _auditLogService.LogAsync(
@@ -73,13 +73,13 @@ namespace neotonic.Controllers
             if (string.IsNullOrWhiteSpace(dto.NameAr)) dto.NameAr = null;
             if (dto.NameEn == null && dto.NameAr == null)
             {
-                return BadRequest(new { message = "At least one of English Name or Arabic Name must be provided" });
+                return BadRequest(new { message = "At least one of English Name or Arabic Name must be provided|يجب توفير الاسم بالإنجليزية أو بالعربية على الأقل" });
             }
 
             var stepType = await _context.StepTypes.FindAsync(id);
             if (stepType == null)
             {
-                return NotFound(new { message = "Step type not found" });
+                return NotFound(new { message = "Step type not found|نوع الخطوة غير موجود" });
             }
 
             if (dto.NameEn != null) stepType.NameEn = dto.NameEn.Trim();
@@ -91,7 +91,7 @@ namespace neotonic.Controllers
             }
             catch (DbUpdateException ex) when (ex.InnerException is SqlException sqlEx && sqlEx.Number is 2601 or 2627)
             {
-                return Conflict(new { message = "A step type with this name already exists" });
+                return Conflict(new { message = "A step type with this name already exists|نوع خطوة بهذا الاسم موجود بالفعل" });
             }
 
             await _auditLogService.LogAsync(
@@ -144,7 +144,7 @@ namespace neotonic.Controllers
             var stepType = await _context.StepTypes.FindAsync(id);
             if (stepType == null)
             {
-                return NotFound(new { message = "Step type not found" });
+                return NotFound(new { message = "Step type not found|نوع الخطوة غير موجود" });
             }
 
             stepType.IsActive = dto.IsActive;
@@ -156,7 +156,7 @@ namespace neotonic.Controllers
                 $"{(dto.IsActive ? "Activated" : "Deactivated")} step type '{stepType.NameEn}' / '{stepType.NameAr}' (Id: {stepType.Id})",
                 HttpContext.Connection.RemoteIpAddress?.ToString());
 
-            return Ok(new { message = $"Step type {(dto.IsActive ? "activated" : "deactivated")} successfully" });
+            return Ok(new { message = $"Step type {(dto.IsActive ? "activated" : "deactivated")} successfully|نوع الخطوة {(dto.IsActive ? "تم تفعيله" : "تم تعطيله")} بنجاح" });
         }
         [Authorize(Roles = "Admin")]
         [HttpDelete("delete/{id}")]
@@ -165,7 +165,7 @@ namespace neotonic.Controllers
             var stepType = await _context.StepTypes.FindAsync(id);
             if (stepType == null)
             {
-                return NotFound(new { message = "Step type not found" });
+                return NotFound(new { message = "Step type not found|نوع الخطوة غير موجود" });
             }
 
             _context.StepTypes.Remove(stepType);
@@ -186,7 +186,7 @@ namespace neotonic.Controllers
                 $"Deleted step type '{stepType.NameEn}' / '{stepType.NameAr}' (Id: {stepType.Id})",
                 HttpContext.Connection.RemoteIpAddress?.ToString());
 
-            return Ok(new { message = "Step type deleted successfully" });
+            return Ok(new { message = "Step type deleted successfully|تم حذف نوع الخطوة بنجاح" });
         }
 
     }

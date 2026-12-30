@@ -1,4 +1,4 @@
-﻿using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
@@ -35,34 +35,34 @@ namespace neotonic.Controllers
             if (type == SampleTypes.Supplier)
             {
                 if (dto.ContractReviewId is null)
-                    return BadRequest(new { message = "ContractReviewId is required for a supplier sample" });
+                    return BadRequest(new { message = "ContractReviewId is required for a supplier sample|معرف مراجعة العقد مطلوب لعينة المورد" });
                 if (dto.UomId is not null || dto.ManufacturingOrderId is not null)
-                    return BadRequest(new { message = "UomId and ManufacturingOrderId must not be set for a supplier sample" });
+                    return BadRequest(new { message = "UomId and ManufacturingOrderId must not be set for a supplier sample|يجب عدم تعيين معرف وحدة القياس ومعرف أمر التصنيع لعينة المورد" });
 
                 var review = await _context.ContractReviews.FindAsync(dto.ContractReviewId.Value);
                 if (review is null || !review.IsActive)
-                    return BadRequest(new { message = "Contract review does not exist or is inactive" });
+                    return BadRequest(new { message = "Contract review does not exist or is inactive|مراجعة العقد غير موجود أو غير نشط" });
             }
             else if (type == SampleTypes.Delivery || type == SampleTypes.Preparing)
             {
                 if (dto.UomId is null)
-                    return BadRequest(new { message = "UomId is required for a delivery/preparing sample" });
+                    return BadRequest(new { message = "UomId is required for a delivery/preparing sample|معرف وحدة القياس مطلوب لعينة تسليم/تجهيز" });
                 if (dto.ContractReviewId is not null || dto.ManufacturingOrderId is not null)
-                    return BadRequest(new { message = "ContractReviewId and ManufacturingOrderId must not be set" });
+                    return BadRequest(new { message = "ContractReviewId and ManufacturingOrderId must not be set|يجب عدم تعيين معرف مراجعة العقد ومعرف أمر التصنيع معاً" });
 
                 var uomExists = await _context.UOMs.AnyAsync(u => u.Id == dto.UomId.Value);
-                if (!uomExists) return BadRequest(new { message = "Box does not exist" });
+                if (!uomExists) return BadRequest(new { message = "Box does not exist|الصندوق غير موجود" });
             }
             else // Manufacturing or Sedimentary
             {
                 if (dto.ManufacturingOrderId is null)
-                    return BadRequest(new { message = "ManufacturingOrderId is required for this sample type" });
+                    return BadRequest(new { message = "ManufacturingOrderId is required for this sample type|معرف أمر التصنيع مطلوب لهذا النوع من العينات" });
                 if (dto.UomId is not null || dto.ContractReviewId is not null)
-                    return BadRequest(new { message = "UomId and ContractReviewId must not be set for manufacturing/sedimentary samples" });
+                    return BadRequest(new { message = "UomId and ContractReviewId must not be set for manufacturing/sedimentary samples|يجب عدم تعيين معرف وحدة القياس ومعرف مراجعة العقد لعينات التصنيع/الراسبية" });
 
                 var moExists = await _context.ManufacturingOrders
                     .AnyAsync(o => o.Id == dto.ManufacturingOrderId.Value);
-                if (!moExists) return BadRequest(new { message = "Manufacturing order does not exist" });
+                if (!moExists) return BadRequest(new { message = "Manufacturing order does not exist|أمر التصنيع غير موجود" });
             }
 
             var sample = new Sample
@@ -97,7 +97,7 @@ namespace neotonic.Controllers
             catch (DbUpdateException ex) when (ex.InnerException is SqlException sqlEx && sqlEx.Number is 2601 or 2627)
             {
                 await tx.RollbackAsync();
-                return Conflict(new { message = "A sample with this number already exists" });
+                return Conflict(new { message = "A sample with this number already exists|عينة بهذا الرقم موجودة بالفعل" });
             }
             catch
             {
@@ -149,17 +149,17 @@ namespace neotonic.Controllers
         public async Task<IActionResult> GetOne(int id)
         {
             var sample = await _context.Samples.FindAsync(id);
-            if (sample is null) return NotFound(new { message = "Sample not found" });
+            if (sample is null) return NotFound(new { message = "Sample not found|العينة غير موجود" });
             return Ok(await ToResponseDto(id));
         }
         [HttpGet("next-number")]
         public async Task<IActionResult> NextNumber([FromQuery] int? uomId = null)
         {
             if (!uomId.HasValue)
-                return BadRequest(new { message = "uomId is required for a delivery sample number" });
+                return BadRequest(new { message = "uomId is required for a delivery sample number|معرف وحدة القياس مطلوب لرقم عينة التسليم" });
 
             var uom = await _context.UOMs.FirstOrDefaultAsync(u => u.Id == uomId.Value);
-            if (uom is null) return NotFound(new { message = "Box not found" });
+            if (uom is null) return NotFound(new { message = "Box not found|Box غير موجود" });
 
             var prefix = uom.Number.ToString("D6");
 
@@ -176,7 +176,7 @@ namespace neotonic.Controllers
 
             var nextSeq = maxSeq + 1;
             if (nextSeq > 99)
-                return Conflict(new { message = "This box already has 99 delivery samples; no further numbers available" });
+                return Conflict(new { message = "This box already has 99 delivery samples; no further numbers available|هذا الصندوق لديه بالفعل 99 عينة تسليم؛ لا توجد أرقام أخرى متاحة" });
 
             return Ok(new neotonic.DTOs.Responses.NextSampleNumberResponseDto
             {
@@ -192,7 +192,7 @@ namespace neotonic.Controllers
             var trimmed = number.Trim();
             var sample = await QueryWithIncludes().FirstOrDefaultAsync(s => s.Number == trimmed);
             if (sample is null)
-                return NotFound(new { message = "Sample not found" });
+                return NotFound(new { message = "Sample not found|العينة غير موجود" });
 
             return Ok(ToDto(sample));
         }
@@ -203,7 +203,7 @@ namespace neotonic.Controllers
         {
             var sample = await _context.Samples.FindAsync(id);
             if (sample is null)
-                return NotFound(new { message = "Sample not found" });
+                return NotFound(new { message = "Sample not found|العينة غير موجود" });
 
             sample.IsActive = dto.IsActive;
             await _context.SaveChangesAsync();
@@ -214,7 +214,7 @@ namespace neotonic.Controllers
                 $"{(dto.IsActive ? "Activated" : "Deactivated")} sample '{sample.Number}' (Id: {sample.Id})",
                 HttpContext.Connection.RemoteIpAddress?.ToString());
 
-            return Ok(new { message = $"Sample {(dto.IsActive ? "activated" : "deactivated")} successfully" });
+            return Ok(new { message = $"Sample {(dto.IsActive ? "activated" : "deactivated")} successfully|العينة {(dto.IsActive ? "تم تفعيله" : "تم تعطيله")} بنجاح" });
         }
 
         [Authorize(Roles = "Admin")]
@@ -223,7 +223,7 @@ namespace neotonic.Controllers
         {
             var sample = await _context.Samples.FindAsync(id);
             if (sample is null)
-                return NotFound(new { message = "Sample not found" });
+                return NotFound(new { message = "Sample not found|العينة غير موجود" });
 
             _context.Samples.Remove(sample);
 
@@ -243,7 +243,7 @@ namespace neotonic.Controllers
                 $"Deleted sample '{sample.Number}' (Id: {sample.Id})",
                 HttpContext.Connection.RemoteIpAddress?.ToString());
 
-            return Ok(new { message = "Sample deleted successfully" });
+            return Ok(new { message = "Sample deleted successfully|تم حذف العينة بنجاح" });
         }
 
         private IQueryable<Sample> QueryWithIncludes() =>

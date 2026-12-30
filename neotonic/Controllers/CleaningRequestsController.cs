@@ -1,4 +1,4 @@
-﻿using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
@@ -33,7 +33,7 @@ namespace neotonic.Controllers
             var department = await _context.Departments.FindAsync(dto.DepartmentId);
             if (department is null || !department.IsActive)
             {
-                return BadRequest(new { message = "Department does not exist or is inactive" });
+                return BadRequest(new { message = "Department does not exist or is inactive|القسم غير موجود أو غير نشط" });
             }
 
             var protocolError = await ValidateCleaningProtocolAsync(dto.ProtocolId);
@@ -63,7 +63,7 @@ namespace neotonic.Controllers
             }
             catch (DbUpdateException ex) when (ex.InnerException is SqlException sqlEx && sqlEx.Number is 2601 or 2627)
             {
-                return Conflict(new { message = "A cleaning request with this number already exists" });
+                return Conflict(new { message = "A cleaning request with this number already exists|طلب تنظيف بهذا الرقم موجود بالفعل" });
             }
 
             await _auditLogService.LogAsync(
@@ -82,12 +82,12 @@ namespace neotonic.Controllers
             var request = await _context.CleaningRequests.FindAsync(id);
             if (request is null)
             {
-                return NotFound(new { message = "Cleaning request not found" });
+                return NotFound(new { message = "Cleaning request not found|طلب التنظيف غير موجود" });
             }
 
             if (dto.CleaningType.HasValue != dto.RelatedId.HasValue)
             {
-                return BadRequest(new { message = "CleaningType and RelatedId must be sent together" });
+                return BadRequest(new { message = "CleaningType and RelatedId must be sent together|يجب إرسال نوع التنظيف والمعرّف المرتبط معاً" });
             }
 
             if (!string.IsNullOrWhiteSpace(dto.Number))
@@ -100,7 +100,7 @@ namespace neotonic.Controllers
             {
                 var department = await _context.Departments.FindAsync(dto.DepartmentId.Value);
                 if (department is null || !department.IsActive)
-                    return BadRequest(new { message = "Department does not exist or is inactive" });
+                    return BadRequest(new { message = "Department does not exist or is inactive|القسم غير موجود أو غير نشط" });
                 request.DepartmentId = department.Id;
             }
 
@@ -125,7 +125,7 @@ namespace neotonic.Controllers
             }
             catch (DbUpdateException ex) when (ex.InnerException is SqlException sqlEx && sqlEx.Number is 2601 or 2627)
             {
-                return Conflict(new { message = "A cleaning request with this number already exists" });
+                return Conflict(new { message = "A cleaning request with this number already exists|طلب تنظيف بهذا الرقم موجود بالفعل" });
             }
 
             await _auditLogService.LogAsync(
@@ -170,7 +170,7 @@ namespace neotonic.Controllers
             var request = await _context.CleaningRequests.FindAsync(id);
             if (request is null)
             {
-                return NotFound(new { message = "Cleaning request not found" });
+                return NotFound(new { message = "Cleaning request not found|طلب التنظيف غير موجود" });
             }
 
             request.IsActive = dto.IsActive;
@@ -182,7 +182,7 @@ namespace neotonic.Controllers
                 $"{(dto.IsActive ? "Activated" : "Deactivated")} cleaning request '{request.Number}' (Id: {request.Id})",
                 HttpContext.Connection.RemoteIpAddress?.ToString());
 
-            return Ok(new { message = $"Cleaning request {(dto.IsActive ? "activated" : "deactivated")} successfully" });
+            return Ok(new { message = $"Cleaning request {(dto.IsActive ? "activated" : "deactivated")} successfully|طلب التنظيف {(dto.IsActive ? "تم تفعيله" : "تم تعطيله")} بنجاح" });
         }
 
         [Authorize(Roles = "Admin")]
@@ -192,7 +192,7 @@ namespace neotonic.Controllers
             var request = await _context.CleaningRequests.FindAsync(id);
             if (request is null)
             {
-                return NotFound(new { message = "Cleaning request not found" });
+                return NotFound(new { message = "Cleaning request not found|طلب التنظيف غير موجود" });
             }
 
             _context.CleaningRequests.Remove(request);
@@ -213,7 +213,7 @@ namespace neotonic.Controllers
                 $"Deleted cleaning request '{request.Number}' (Id: {request.Id})",
                 HttpContext.Connection.RemoteIpAddress?.ToString());
 
-            return Ok(new { message = "Cleaning request deleted successfully" });
+            return Ok(new { message = "Cleaning request deleted successfully|تم حذف طلب التنظيف بنجاح" });
         }
 
         // ---- helpers ----

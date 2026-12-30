@@ -1,4 +1,4 @@
-﻿using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
@@ -32,13 +32,13 @@ namespace neotonic.Controllers
             var scale = await _context.Scales.FindAsync(dto.ScaleId);
             if (scale is null || !scale.IsActive)
             {
-                return BadRequest(new { message = "Scale does not exist or is inactive" });
+                return BadRequest(new { message = "Scale does not exist or is inactive|الميزان غير موجود أو غير نشط" });
             }
 
             var worker = await _context.Workers.FindAsync(dto.WorkerId);
             if (worker is null || !worker.IsActive)
             {
-                return BadRequest(new { message = "Worker does not exist or is inactive" });
+                return BadRequest(new { message = "Worker does not exist or is inactive|العامل غير موجود أو غير نشط" });
             }
 
             var equalization = new ScaleEqualization
@@ -57,7 +57,7 @@ namespace neotonic.Controllers
             }
             catch (DbUpdateException ex) when (ex.InnerException is SqlException sqlEx && sqlEx.Number is 2601 or 2627)
             {
-                return Conflict(new { message = "A scale equalization with this number already exists" });
+                return Conflict(new { message = "A scale equalization with this number already exists|معايرة ميزان بهذا الرقم موجودة بالفعل" });
             }
 
             await _auditLogService.LogAsync(
@@ -76,7 +76,7 @@ namespace neotonic.Controllers
             var equalization = await _context.ScaleEqualizations.FindAsync(id);
             if (equalization is null)
             {
-                return NotFound(new { message = "Scale equalization not found" });
+                return NotFound(new { message = "Scale equalization not found|معايرة الميزان غير موجود" });
             }
 
             if (!string.IsNullOrWhiteSpace(dto.Number))
@@ -92,7 +92,7 @@ namespace neotonic.Controllers
             {
                 var scale = await _context.Scales.FindAsync(dto.ScaleId.Value);
                 if (scale is null || !scale.IsActive)
-                    return BadRequest(new { message = "Scale does not exist or is inactive" });
+                    return BadRequest(new { message = "Scale does not exist or is inactive|الميزان غير موجود أو غير نشط" });
                 equalization.ScaleId = scale.Id;
             }
 
@@ -100,7 +100,7 @@ namespace neotonic.Controllers
             {
                 var worker = await _context.Workers.FindAsync(dto.WorkerId.Value);
                 if (worker is null || !worker.IsActive)
-                    return BadRequest(new { message = "Worker does not exist or is inactive" });
+                    return BadRequest(new { message = "Worker does not exist or is inactive|العامل غير موجود أو غير نشط" });
                 equalization.WorkerId = worker.Id;
             }
 
@@ -110,7 +110,7 @@ namespace neotonic.Controllers
             }
             catch (DbUpdateException ex) when (ex.InnerException is SqlException sqlEx && sqlEx.Number is 2601 or 2627)
             {
-                return Conflict(new { message = "A scale equalization with this number already exists" });
+                return Conflict(new { message = "A scale equalization with this number already exists|معايرة ميزان بهذا الرقم موجودة بالفعل" });
             }
 
             await _auditLogService.LogAsync(
@@ -178,7 +178,7 @@ namespace neotonic.Controllers
             var equalization = await _context.ScaleEqualizations.FindAsync(id);
             if (equalization is null)
             {
-                return NotFound(new { message = "Scale equalization not found" });
+                return NotFound(new { message = "Scale equalization not found|معايرة الميزان غير موجود" });
             }
 
             _context.ScaleEqualizations.Remove(equalization);
@@ -199,7 +199,7 @@ namespace neotonic.Controllers
                 $"Deleted scale equalization '{equalization.Number}' (Id: {equalization.Id})",
                 HttpContext.Connection.RemoteIpAddress?.ToString());
 
-            return Ok(new { message = "Scale equalization deleted successfully" });
+            return Ok(new { message = "Scale equalization deleted successfully|تم حذف معايرة الميزان بنجاح" });
         }
 
         private async Task<ScaleEqualizationResponseDto> ToResponseDto(ScaleEqualization equalization)

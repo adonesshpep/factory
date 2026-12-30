@@ -1,4 +1,4 @@
-﻿using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
@@ -31,22 +31,22 @@ namespace neotonic.Controllers
         {
             var department = await _context.Departments.FindAsync(dto.DepartmentId);
             if (department is null || !department.IsActive)
-                return BadRequest(new { message = "Department does not exist or is inactive" });
+                return BadRequest(new { message = "Department does not exist or is inactive|القسم غير موجود أو غير نشط" });
 
             var materialType = await _context.MaterialTypes.FindAsync(dto.MaterialTypeId);
             if (materialType is null || !materialType.IsActive)
-                return BadRequest(new { message = "Material type does not exist or is inactive" });
+                return BadRequest(new { message = "Material type does not exist or is inactive|نوع المادة غير موجود أو غير نشط" });
 
             var materialIds = dto.Details.Select(d => d.MaterialId).ToList();
             if (materialIds.Distinct().Count() != materialIds.Count)
-                return BadRequest(new { message = "The same material cannot appear twice in one plan" });
+                return BadRequest(new { message = "The same material cannot appear twice in one plan|لا يمكن تكرار نفس المادة في خطة واحدة" });
 
             var details = new List<AnnualPlanDetail>();
             foreach (var d in dto.Details)
             {
                 var material = await _context.Materials.FindAsync(d.MaterialId);
                 if (material is null || !material.IsActive)
-                    return BadRequest(new { message = $"Material {d.MaterialId} does not exist or is inactive" });
+                    return BadRequest(new { message = $"Material {d.MaterialId} does not exist or is inactive|المادة {d.MaterialId} غير موجودة أو غير نشطة" });
 
                 details.Add(new AnnualPlanDetail
                 {
@@ -73,7 +73,7 @@ namespace neotonic.Controllers
             }
             catch (DbUpdateException ex) when (ex.InnerException is SqlException sqlEx && sqlEx.Number is 2601 or 2627)
             {
-                return Conflict(new { message = "An annual plan with this number already exists" });
+                return Conflict(new { message = "An annual plan with this number already exists|خطة سنوية بهذا الرقم موجودة بالفعل" });
             }
 
             await _auditLogService.LogAsync(
@@ -89,7 +89,7 @@ namespace neotonic.Controllers
         public async Task<IActionResult> Update(int id, UpdateAnnualPlanDto dto)
         {
             var plan = await _context.AnnualPlans.FindAsync(id);
-            if (plan is null) return NotFound(new { message = "Annual plan not found" });
+            if (plan is null) return NotFound(new { message = "Annual plan not found|الخطة السنوية غير موجود" });
 
             if (!string.IsNullOrWhiteSpace(dto.Number)) plan.Number = dto.Number.Trim();
 
@@ -97,7 +97,7 @@ namespace neotonic.Controllers
             {
                 var department = await _context.Departments.FindAsync(dto.DepartmentId.Value);
                 if (department is null || !department.IsActive)
-                    return BadRequest(new { message = "Department does not exist or is inactive" });
+                    return BadRequest(new { message = "Department does not exist or is inactive|القسم غير موجود أو غير نشط" });
                 plan.DepartmentId = department.Id;
             }
 
@@ -105,7 +105,7 @@ namespace neotonic.Controllers
             {
                 var materialType = await _context.MaterialTypes.FindAsync(dto.MaterialTypeId.Value);
                 if (materialType is null || !materialType.IsActive)
-                    return BadRequest(new { message = "Material type does not exist or is inactive" });
+                    return BadRequest(new { message = "Material type does not exist or is inactive|نوع المادة غير موجود أو غير نشط" });
                 plan.MaterialTypeId = materialType.Id;
             }
 
@@ -118,7 +118,7 @@ namespace neotonic.Controllers
             {
                 var materialIds = dto.Details.Select(d => d.MaterialId).ToList();
                 if (materialIds.Distinct().Count() != materialIds.Count)
-                    return BadRequest(new { message = "The same material cannot appear twice in one plan" });
+                    return BadRequest(new { message = "The same material cannot appear twice in one plan|لا يمكن تكرار نفس المادة في خطة واحدة" });
 
                 var existing = await _context.AnnualPlanDetails
                     .Where(x => x.AnnualPlanId == id)
@@ -132,7 +132,7 @@ namespace neotonic.Controllers
                         .Select(m => m.Id).ToListAsync();
                     var invalidIds = newMaterialIds.Except(validIds).ToList();
                     if (invalidIds.Count > 0)
-                        return BadRequest(new { message = $"Materials do not exist or are inactive: {string.Join(", ", invalidIds)}" });
+                        return BadRequest(new { message = $"Materials do not exist or are inactive: {string.Join(", ", invalidIds)}|المواد غير موجودة أو غير نشطة: {string.Join(", ", invalidIds)}" });
                 }
 
                 foreach (var d in dto.Details)
@@ -162,7 +162,7 @@ namespace neotonic.Controllers
             try { await _context.SaveChangesAsync(); }
             catch (DbUpdateException ex) when (ex.InnerException is SqlException sqlEx && sqlEx.Number is 2601 or 2627)
             {
-                return Conflict(new { message = "An annual plan with this number already exists" });
+                return Conflict(new { message = "An annual plan with this number already exists|خطة سنوية بهذا الرقم موجودة بالفعل" });
             }
 
             await _auditLogService.LogAsync(
@@ -237,7 +237,7 @@ namespace neotonic.Controllers
         public async Task<IActionResult> GetOne(int id)
         {
             var plan = await _context.AnnualPlans.FindAsync(id);
-            if (plan is null) return NotFound(new { message = "Annual plan not found" });
+            if (plan is null) return NotFound(new { message = "Annual plan not found|الخطة السنوية غير موجود" });
             return Ok(await ToResponseDto(id));
         }
 
@@ -246,7 +246,7 @@ namespace neotonic.Controllers
         public async Task<IActionResult> ChangeStatus(int id, ChangeStatusDto dto)
         {
             var plan = await _context.AnnualPlans.FindAsync(id);
-            if (plan is null) return NotFound(new { message = "Annual plan not found" });
+            if (plan is null) return NotFound(new { message = "Annual plan not found|الخطة السنوية غير موجود" });
 
             plan.IsActive = dto.IsActive;
             await _context.SaveChangesAsync();
@@ -256,7 +256,7 @@ namespace neotonic.Controllers
                 $"{(dto.IsActive ? "Activated" : "Deactivated")} annual plan '{plan.Number}' (Id: {plan.Id})",
                 HttpContext.Connection.RemoteIpAddress?.ToString());
 
-            return Ok(new { message = $"Annual plan {(dto.IsActive ? "activated" : "deactivated")} successfully" });
+            return Ok(new { message = $"Annual plan {(dto.IsActive ? "activated" : "deactivated")} successfully|الخطة السنوية {(dto.IsActive ? "تم تفعيله" : "تم تعطيله")} بنجاح" });
         }
 
         [Authorize(Roles = "Admin")]
@@ -264,7 +264,7 @@ namespace neotonic.Controllers
         public async Task<IActionResult> Delete(int id)
         {
             var plan = await _context.AnnualPlans.FindAsync(id);
-            if (plan is null) return NotFound(new { message = "Annual plan not found" });
+            if (plan is null) return NotFound(new { message = "Annual plan not found|الخطة السنوية غير موجود" });
 
             _context.AnnualPlans.Remove(plan);
 
@@ -280,7 +280,7 @@ namespace neotonic.Controllers
                 $"Deleted annual plan '{plan.Number}' (Id: {plan.Id})",
                 HttpContext.Connection.RemoteIpAddress?.ToString());
 
-            return Ok(new { message = "Annual plan deleted successfully" });
+            return Ok(new { message = "Annual plan deleted successfully|تم حذف الخطة السنوية بنجاح" });
         }
         [HttpGet("{id}/rfqs")]
         public async Task<IActionResult> GetRfqs(int id, [FromQuery] int page = 1, [FromQuery] int pageSize = 20)
@@ -289,7 +289,7 @@ namespace neotonic.Controllers
             if (pageSize < 1 || pageSize > 100) pageSize = 20;
 
             var exists = await _context.AnnualPlans.AnyAsync(p => p.Id == id);
-            if (!exists) return NotFound(new { message = "Annual plan not found" });
+            if (!exists) return NotFound(new { message = "Annual plan not found|الخطة السنوية غير موجود" });
 
             var query = _context.RFQs
                 .Where(r => r.AnnualPlanID == id)
@@ -335,7 +335,7 @@ namespace neotonic.Controllers
             if (pageSize < 1 || pageSize > 100) pageSize = 20;
 
             var exists = await _context.AnnualPlans.AnyAsync(p => p.Id == id);
-            if (!exists) return NotFound(new { message = "Annual plan not found" });
+            if (!exists) return NotFound(new { message = "Annual plan not found|الخطة السنوية غير موجود" });
 
             var query = _context.ContractReviews
                 .Where(c => c.RFQ.AnnualPlanID == id)
@@ -403,7 +403,7 @@ namespace neotonic.Controllers
             if (pageSize < 1 || pageSize > 100) pageSize = 20;
 
             var exists = await _context.AnnualPlans.AnyAsync(p => p.Id == id);
-            if (!exists) return NotFound(new { message = "Annual plan not found" });
+            if (!exists) return NotFound(new { message = "Annual plan not found|الخطة السنوية غير موجود" });
 
             var query = _context.PurchaseOrders
                 .Where(p => p.ContractReview.RFQ.AnnualPlanID == id)

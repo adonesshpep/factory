@@ -1,4 +1,4 @@
-﻿using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Data.SqlClient;
@@ -35,26 +35,26 @@ namespace neotonic.Controllers
 
             if (!BilingualFieldResolver.TryResolve(nameEn, nameAr, out var resolvedEn, out var resolvedAr))
             {
-                return BadRequest(new { message = "At least one of English Name or Arabic Name must be provided" });
+                return BadRequest(new { message = "At least one of English Name or Arabic Name must be provided|يجب توفير الاسم بالإنجليزية أو بالعربية على الأقل" });
             }
 
             var min = dto.Min!.Value;
             var max = dto.Max!.Value;
             if (max < min)
             {
-                return BadRequest(new { message = "Max must be greater than or equal to Min" });
+                return BadRequest(new { message = "Max must be greater than or equal to Min|يجب أن يكون الحد الأقصى أكبر من أو يساوي الحد الأدنى" });
             }
 
             var category = await _context.Categories.FindAsync(dto.CategoryId);
             if (category is null || !category.IsActive)
             {
-                return BadRequest(new { message = "Category does not exist or is inactive" });
+                return BadRequest(new { message = "Category does not exist or is inactive|الفئة غير موجود أو غير نشط" });
             }
 
             var materialType = await _context.MaterialTypes.FindAsync(dto.MaterialTypeId);
             if (materialType is null || !materialType.IsActive)
             {
-                return BadRequest(new { message = "Material type does not exist or is inactive" });
+                return BadRequest(new { message = "Material type does not exist or is inactive|نوع المادة غير موجود أو غير نشط" });
             }
 
             var material = new Material
@@ -85,7 +85,7 @@ namespace neotonic.Controllers
                     sqlEx.Message.Contains("ix_materials_name_ar") ? "Arabic name" :
                     "value";
 
-                return Conflict(new { message = $"A material with this {field} already exists" });
+                return Conflict(new { message = $"A material with this {field} already exists|المادة بهذا هذا الحقل موجود بالفعل" });
             }
 
             await _auditLogService.LogAsync(
@@ -120,7 +120,7 @@ namespace neotonic.Controllers
             var material = await _context.Materials.FindAsync(id);
             if (material is null)
             {
-                return NotFound(new { message = "Material not found" });
+                return NotFound(new { message = "Material not found|المادة غير موجود" });
             }
 
             var nameEn = string.IsNullOrWhiteSpace(dto.NameEn) ? null : dto.NameEn.Trim();
@@ -150,7 +150,7 @@ namespace neotonic.Controllers
 
             if (material.Max < material.Min)
             {
-                return BadRequest(new { message = "Max must be greater than or equal to Min" });
+                return BadRequest(new { message = "Max must be greater than or equal to Min|يجب أن يكون الحد الأقصى أكبر من أو يساوي الحد الأدنى" });
             }
 
             if (dto.Notes != null)
@@ -160,7 +160,7 @@ namespace neotonic.Controllers
             {
                 var category = await _context.Categories.FindAsync(dto.CategoryId.Value);
                 if (category is null || !category.IsActive)
-                    return BadRequest(new { message = "Category does not exist or is inactive" });
+                    return BadRequest(new { message = "Category does not exist or is inactive|الفئة غير موجود أو غير نشط" });
                 material.CategoryId = category.Id;
             }
 
@@ -168,7 +168,7 @@ namespace neotonic.Controllers
             {
                 var materialType = await _context.MaterialTypes.FindAsync(dto.MaterialTypeId.Value);
                 if (materialType is null || !materialType.IsActive)
-                    return BadRequest(new { message = "Material type does not exist or is inactive" });
+                    return BadRequest(new { message = "Material type does not exist or is inactive|نوع المادة غير موجود أو غير نشط" });
                 material.MaterialTypeId = materialType.Id;
             }
             if (dto.IsSerialized.HasValue)
@@ -188,7 +188,7 @@ namespace neotonic.Controllers
                     sqlEx.Message.Contains("ix_materials_name_ar") ? "Arabic name" :
                     "value";
 
-                return Conflict(new { message = $"A material with this {field} already exists" });
+                return Conflict(new { message = $"A material with this {field} already exists|المادة بهذا هذا الحقل موجود بالفعل" });
             }
 
             await _auditLogService.LogAsync(
@@ -251,7 +251,7 @@ namespace neotonic.Controllers
             var material = await _context.Materials.FindAsync(id);
             if (material is null)
             {
-                return NotFound(new { message = "Material not found" });
+                return NotFound(new { message = "Material not found|المادة غير موجود" });
             }
 
             _context.Materials.Remove(material);
@@ -272,7 +272,7 @@ namespace neotonic.Controllers
                 $"Deleted material '{material.NameEn}' / '{material.NameAr}' (Id: {material.Id}, Number: {material.MaterialNumber})",
                 HttpContext.Connection.RemoteIpAddress?.ToString());
 
-            return Ok(new { message = "Material deleted successfully" });
+            return Ok(new { message = "Material deleted successfully|تم حذف المادة بنجاح" });
         }
         [Authorize(Roles = "Admin")]
         [HttpPut("status/{id}")]
@@ -281,7 +281,7 @@ namespace neotonic.Controllers
             var material = await _context.Materials.FindAsync(id);
             if (material is null)
             {
-                return NotFound(new { message = "Material not found" });
+                return NotFound(new { message = "Material not found|المادة غير موجود" });
             }
 
             material.IsActive = dto.IsActive;
@@ -293,7 +293,7 @@ namespace neotonic.Controllers
                 $"{(dto.IsActive ? "Activated" : "Deactivated")} material '{material.NameEn}' / '{material.NameAr}' (Id: {material.Id})",
                 HttpContext.Connection.RemoteIpAddress?.ToString());
 
-            return Ok(new { message = $"Material {(dto.IsActive ? "activated" : "deactivated")} successfully" });
+            return Ok(new { message = $"Material {(dto.IsActive ? "activated" : "deactivated")} successfully|المادة {(dto.IsActive ? "تم تفعيله" : "تم تعطيله")} بنجاح" });
         }
         private async Task<MaterialResponseDto> ToResponseDto(Material material)
         {

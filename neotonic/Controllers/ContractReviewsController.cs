@@ -1,4 +1,4 @@
-﻿using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
@@ -34,16 +34,16 @@ namespace neotonic.Controllers
         {
             var supplier = await _context.Suppliers.FindAsync(dto.SupplierId);
             if (supplier is null || !supplier.IsActive)
-                return BadRequest(new { message = "Supplier does not exist or is inactive" });
+                return BadRequest(new { message = "Supplier does not exist or is inactive|المورد غير موجود أو غير نشط" });
 
             var rfq = await _context.RFQs.FindAsync(dto.RFQId);
             if (rfq is null || !rfq.IsActive)
-                return BadRequest(new { message = "RFQ does not exist or is inactive" });
+                return BadRequest(new { message = "RFQ does not exist or is inactive|طلب عرض السعر غير موجود أو غير نشط" });
 
             var creationDate = dto.CreationDate ?? DateTime.UtcNow;
             var expectedDate = dto.ExpectedDate!.Value;
             if (expectedDate.Date < creationDate.Date)
-                return BadRequest(new { message = "Expected delivery date cannot be before the creation date" });
+                return BadRequest(new { message = "Expected delivery date cannot be before the creation date|لا يمكن أن يكون تاريخ التسليم المتوقع قبل تاريخ الإنشاء" });
 
             var review = new ContractReview
             {
@@ -71,7 +71,7 @@ namespace neotonic.Controllers
             }
             catch (DbUpdateException ex) when (ex.InnerException is SqlException sqlEx && sqlEx.Number is 2601 or 2627)
             {
-                return Conflict(new { message = "A contract review with this number already exists" });
+                return Conflict(new { message = "A contract review with this number already exists|مراجعة عقد بهذا الرقم موجودة بالفعل" });
             }
 
             await _auditLogService.LogAsync(
@@ -89,7 +89,7 @@ namespace neotonic.Controllers
         {
             var review = await _context.ContractReviews.FindAsync(id);
             if (review is null)
-                return NotFound(new { message = "Contract review not found" });
+                return NotFound(new { message = "Contract review not found|مراجعة العقد غير موجود" });
 
             if (!string.IsNullOrWhiteSpace(dto.Number))
                 review.Number = dto.Number.Trim();
@@ -98,13 +98,13 @@ namespace neotonic.Controllers
             if (dto.ExpectedDate.HasValue) review.ExpectedDate = dto.ExpectedDate.Value;
 
             if (review.ExpectedDate.Date < review.CreationDate.Date)
-                return BadRequest(new { message = "Expected delivery date cannot be before the creation date" });
+                return BadRequest(new { message = "Expected delivery date cannot be before the creation date|لا يمكن أن يكون تاريخ التسليم المتوقع قبل تاريخ الإنشاء" });
 
             if (dto.SupplierId.HasValue)
             {
                 var supplier = await _context.Suppliers.FindAsync(dto.SupplierId.Value);
                 if (supplier is null || !supplier.IsActive)
-                    return BadRequest(new { message = "Supplier does not exist or is inactive" });
+                    return BadRequest(new { message = "Supplier does not exist or is inactive|المورد غير موجود أو غير نشط" });
                 review.SupplierId = supplier.Id;
             }
 
@@ -115,7 +115,7 @@ namespace neotonic.Controllers
             {
                 var rfq = await _context.RFQs.FindAsync(dto.RFQId.Value);
                 if (rfq is null || !rfq.IsActive)
-                    return BadRequest(new { message = "RFQ does not exist or is inactive" });
+                    return BadRequest(new { message = "RFQ does not exist or is inactive|طلب عرض السعر غير موجود أو غير نشط" });
                 review.RFQId = rfq.Id;
             }
 
@@ -131,7 +131,7 @@ namespace neotonic.Controllers
             }
             catch (DbUpdateException ex) when (ex.InnerException is SqlException sqlEx && sqlEx.Number is 2601 or 2627)
             {
-                return Conflict(new { message = "A contract review with this number already exists" });
+                return Conflict(new { message = "A contract review with this number already exists|مراجعة عقد بهذا الرقم موجودة بالفعل" });
             }
 
             await _auditLogService.LogAsync(
@@ -177,7 +177,7 @@ namespace neotonic.Controllers
         public async Task<IActionResult> GetOne(int id)
         {
             var cr = await _context.ContractReviews.FindAsync(id);
-            if (cr is null) return NotFound(new { message = "Contract Review not found" });
+            if (cr is null) return NotFound(new { message = "Contract Review not found|مراجعة العقد غير موجودة" });
             return Ok(await ToResponseDto(id));
         }
         [Authorize(Roles = "Admin, Technical, Manager")]
@@ -186,7 +186,7 @@ namespace neotonic.Controllers
         {
             var review = await _context.ContractReviews.FindAsync(id);
             if (review is null)
-                return NotFound(new { message = "Contract review not found" });
+                return NotFound(new { message = "Contract review not found|مراجعة العقد غير موجود" });
 
             review.IsActive = dto.IsActive;
             await _context.SaveChangesAsync();
@@ -197,7 +197,7 @@ namespace neotonic.Controllers
                 $"{(dto.IsActive ? "Activated" : "Deactivated")} contract review '{review.Number}' (Id: {review.Id})",
                 HttpContext.Connection.RemoteIpAddress?.ToString());
 
-            return Ok(new { message = $"Contract review {(dto.IsActive ? "activated" : "deactivated")} successfully" });
+            return Ok(new { message = $"Contract review {(dto.IsActive ? "activated" : "deactivated")} successfully|مراجعة العقد {(dto.IsActive ? "تم تفعيله" : "تم تعطيله")} بنجاح" });
         }
 
         [Authorize(Roles = "Admin")]
@@ -206,7 +206,7 @@ namespace neotonic.Controllers
         {
             var review = await _context.ContractReviews.FindAsync(id);
             if (review is null)
-                return NotFound(new { message = "Contract review not found" });
+                return NotFound(new { message = "Contract review not found|مراجعة العقد غير موجود" });
 
             _context.ContractReviews.Remove(review);
 
@@ -223,7 +223,7 @@ namespace neotonic.Controllers
                 $"Deleted contract review '{review.Number}' (Id: {review.Id})",
                 HttpContext.Connection.RemoteIpAddress?.ToString());
 
-            return Ok(new { message = "Contract review deleted successfully" });
+            return Ok(new { message = "Contract review deleted successfully|تم حذف مراجعة العقد بنجاح" });
         }
 
         private async Task<ContractReviewResponseDto> ToResponseDto(int id)

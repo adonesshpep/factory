@@ -1,4 +1,4 @@
-﻿using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using neotonic.DTOs;
@@ -72,7 +72,7 @@ namespace neotonic.Controllers
     [FromQuery] UOMKinds? kind = null)
         {
             if (string.IsNullOrWhiteSpace(barcode))
-                return BadRequest(new { message = "Barcode is required" });
+                return BadRequest(new { message = "Barcode is required|الباركود مطلوب" });
 
             var raw = barcode.Trim();
 
@@ -113,7 +113,7 @@ namespace neotonic.Controllers
                     .FirstOrDefault())
                 .FirstOrDefault(b => b is not null);
 
-            if (box is null) return NotFound(new { message = "Box not found" });
+            if (box is null) return NotFound(new { message = "Box not found|Box غير موجود" });
 
             // ---- everything below is unchanged from the existing method ----
             var dto = ToBox(box);
@@ -167,9 +167,9 @@ namespace neotonic.Controllers
             var location = await _context.Locations
                 .Include(l => l.Inventory)
                 .FirstOrDefaultAsync(l => l.Id == locationId);
-            if (location is null) return NotFound(new { message = "Location not found" });
+            if (location is null) return NotFound(new { message = "Location not found|الموقع غير موجود" });
             if (location.Kind != LocationKinds.Inventory)
-                return BadRequest(new { message = "Virtual locations have no shelves" });
+                return BadRequest(new { message = "Virtual locations have no shelves|المواقع الافتراضية لا تحتوي على أرفف" });
 
             var boxes = await _context.UOMs
                 .Where(u => u.LocationId == locationId && u.ShelfId == null)
@@ -290,19 +290,19 @@ namespace neotonic.Controllers
                 .Include(u => u.Location)
                 .Include(u => u.Shelf)
                 .FirstOrDefaultAsync(u => u.Id == id);
-            if (box is null) return NotFound(new { message = "Box not found" });
+            if (box is null) return NotFound(new { message = "Box not found|Box غير موجود" });
 
             if (box.Location.Kind != LocationKinds.Inventory)
-                return BadRequest(new { message = "Virtual locations have no shelves" });
+                return BadRequest(new { message = "Virtual locations have no shelves|المواقع الافتراضية لا تحتوي على أرفف" });
 
             var shelf = await _context.Shelves.FirstOrDefaultAsync(s => s.Id == dto.ShelfId && s.IsActive);
-            if (shelf is null) return BadRequest(new { message = "Shelf does not exist or is inactive" });
+            if (shelf is null) return BadRequest(new { message = "Shelf does not exist or is inactive|الرف غير موجود أو غير نشط" });
 
             if (shelf.LocationId != box.LocationId)
-                return BadRequest(new { message = "Shelf does not belong to the box's location" });
+                return BadRequest(new { message = "Shelf does not belong to the box's location|الرف لا ينتمي إلى موقع الصندوق" });
 
             if (box.ShelfId == shelf.Id)
-                return BadRequest(new { message = "Box is already on that shelf" });
+                return BadRequest(new { message = "Box is already on that shelf|الصندوق موجود بالفعل على هذا الرف" });
 
             var oldShelfId = box.ShelfId;
 

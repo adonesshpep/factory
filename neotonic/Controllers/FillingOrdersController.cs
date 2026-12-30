@@ -1,4 +1,4 @@
-﻿using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
@@ -41,35 +41,35 @@ namespace neotonic.Controllers
             var sellable = await _context.Products
                 .FirstOrDefaultAsync(p => p.Id == dto.SellableProductId && p.IsActive);
             if (sellable is null)
-                return BadRequest(new { message = "Sellable product does not exist or is inactive" });
+                return BadRequest(new { message = "Sellable product does not exist or is inactive|Sellable product غير موجود أو غير نشط" });
             if (sellable.Kind != ProductKinds.Sellable)
-                return BadRequest(new { message = "Selected product is not of kind Sellable" });
+                return BadRequest(new { message = "Selected product is not of kind Sellable|المنتج المحدد ليس من نوع قابل للبيع" });
             if (sellable.Weight is null || sellable.Weight <= 0)
-                return BadRequest(new { message = "Sellable product has no weight configured" });
+                return BadRequest(new { message = "Sellable product has no weight configured|المنتج القابل للبيع لا يحتوي على وزن مُعد" });
             if (sellable.SourceProductId is null)
-                return BadRequest(new { message = "Sellable product has no source (storage) product" });
+                return BadRequest(new { message = "Sellable product has no source (storage) product|المنتج القابل للبيع لا يحتوي على منتج مصدر (تخزين)" });
 
             var filling = await _context.Materials
                 .Include(m => m.MaterialType)
                 .FirstOrDefaultAsync(m => m.Id == dto.FillingMaterialId && m.IsActive);
             if (filling is null)
-                return BadRequest(new { message = "Filling material does not exist or is inactive" });
+                return BadRequest(new { message = "Filling material does not exist or is inactive|مادة التعبئة غير موجود أو غير نشط" });
             if (!filling.MaterialType.NameEn.Contains("filling", StringComparison.OrdinalIgnoreCase)
                 && !filling.MaterialType.NameAr.Contains("تعبئة", StringComparison.Ordinal))
-                return BadRequest(new { message = "Selected material is not of material type 'filling'" });
+                return BadRequest(new { message = "Selected material is not of material type 'filling'|المادة المحددة ليست من نوع مادة 'تعبئة'" });
 
             var departmentName = dto.DepartmentName?.Trim();
             if (string.IsNullOrWhiteSpace(departmentName))
-                return BadRequest(new { message = "Department name is required" });
+                return BadRequest(new { message = "Department name is required|اسم القسم مطلوب" });
 
             // ---- Big UOMs ----
             var bigIds = dto.BigUomIds.Distinct().ToList();
             if (bigIds.Count != dto.BigUomIds.Count)
-                return BadRequest(new { message = "Duplicate big UOM in selection" });
+                return BadRequest(new { message = "Duplicate big UOM in selection|وحدة قياس كبيرة مكررة في الاختيار" });
 
             var bigUoms = await _context.UOMs.Where(u => bigIds.Contains(u.Id)).ToListAsync();
             if (bigUoms.Count != bigIds.Count)
-                return BadRequest(new { message = "One or more big UOMs do not exist" });
+                return BadRequest(new { message = "One or more big UOMs do not exist|وحدة قياس كبيرة واحدة أو أكثر غير موجودة" });
 
             var badBig = bigUoms.Where(u =>
                 u.Kind != UOMKinds.Product
@@ -79,18 +79,18 @@ namespace neotonic.Controllers
             if (badBig.Count > 0)
                 return BadRequest(new
                 {
-                    message = "Some big UOMs are invalid (wrong kind/product/location or zero quantity)",
+                    message = "Some big UOMs are invalid (wrong kind/product/location or zero quantity)|بعض وحدات القياس الكبيرة غير صالحة (نوع/منتج/موقع خاطئ أو كمية صفر)",
                     badUomIds = badBig.Select(b => b.Id).ToList()
                 });
 
             // ---- Filling-material UOMs ----
             var fillIds = dto.FillingMaterialUomIds.Distinct().ToList();
             if (fillIds.Count != dto.FillingMaterialUomIds.Count)
-                return BadRequest(new { message = "Duplicate filling-material UOM in selection" });
+                return BadRequest(new { message = "Duplicate filling-material UOM in selection|وحدة قياس مادة تعبئة مكررة في الاختيار" });
 
             var fillUoms = await _context.UOMs.Where(u => fillIds.Contains(u.Id)).ToListAsync();
             if (fillUoms.Count != fillIds.Count)
-                return BadRequest(new { message = "One or more filling-material UOMs do not exist" });
+                return BadRequest(new { message = "One or more filling-material UOMs do not exist|وحدة قياس مادة تعبئة واحدة أو أكثر غير موجودة" });
 
             var badFill = fillUoms.Where(u =>
                 u.Kind != UOMKinds.Material
@@ -100,7 +100,7 @@ namespace neotonic.Controllers
             if (badFill.Count > 0)
                 return BadRequest(new
                 {
-                    message = "Some filling-material UOMs are invalid (wrong kind/material/location or zero quantity)",
+                    message = "Some filling-material UOMs are invalid (wrong kind/material/location or zero quantity)|بعض وحدات قياس مواد التعبئة غير صالحة (نوع/مادة/موقع خاطئ أو كمية صفر)",
                     badUomIds = badFill.Select(b => b.Id).ToList()
                 });
 
@@ -115,24 +115,24 @@ namespace neotonic.Controllers
                     .Where(m => additional.Contains(m.Id) && m.IsActive)
                     .ToListAsync();
                 if (addMaterials.Count != additional.Count)
-                    return BadRequest(new { message = "One or more additional materials do not exist or are inactive" });
+                    return BadRequest(new { message = "One or more additional materials do not exist or are inactive|مادة إضافية واحدة أو أكثر غير موجودة أو غير نشطة" });
                 var notFilling = addMaterials.Where(m =>
                     !m.MaterialType.NameEn.Contains("filling", StringComparison.OrdinalIgnoreCase)
                     && !m.MaterialType.NameAr.Contains("تعبئة", StringComparison.Ordinal)).ToList();
                 if (notFilling.Count > 0)
-                    return BadRequest(new { message = "One or more additional materials are not of material type 'filling'" });
+                    return BadRequest(new { message = "One or more additional materials are not of material type 'filling'|مادة إضافية واحدة أو أكثر ليست من نوع مادة 'تعبئة'" });
             }
             // ---- Packaging materials ----
             var packagingInput = dto.PackagingMaterials ?? new List<PackagingMaterialInputDto>();
 
             var pkgMatIds = packagingInput.Select(p => p.MaterialId).ToList();
             if (pkgMatIds.Distinct().Count() != pkgMatIds.Count)
-                return BadRequest(new { message = "Duplicate packaging material in selection" });
+                return BadRequest(new { message = "Duplicate packaging material in selection|مادة تعبئة وتغليف مكررة في الاختيار" });
 
             if (pkgMatIds.Contains(filling.Id))
-                return BadRequest(new { message = "Packaging materials cannot include the primary filling material" });
+                return BadRequest(new { message = "Packaging materials cannot include the primary filling material|لا يمكن أن تتضمن مواد التعبئة والتغليف مادة التعبئة الأساسية" });
             if (additional.Any(id => pkgMatIds.Contains(id)))
-                return BadRequest(new { message = "Packaging materials cannot overlap with additional filling materials" });
+                return BadRequest(new { message = "Packaging materials cannot overlap with additional filling materials|لا يمكن أن تتداخل مواد التعبئة والتغليف مع مواد التعبئة الإضافية" });
 
             var pkgMaterials = new List<Material>();
             foreach (var pm in packagingInput)
@@ -140,30 +140,30 @@ namespace neotonic.Controllers
                 var m = await _context.Materials.Include(x => x.MaterialType)
                     .FirstOrDefaultAsync(x => x.Id == pm.MaterialId && x.IsActive);
                 if (m is null)
-                    return BadRequest(new { message = $"Packaging material {pm.MaterialId} does not exist or is inactive" });
+                    return BadRequest(new { message = $"Packaging material {pm.MaterialId} does not exist or is inactive|مادة التعبئة والتغليف {pm.MaterialId} غير موجودة أو غير نشطة" });
                 if (!m.MaterialType.NameEn.Contains("filling", StringComparison.OrdinalIgnoreCase)
                     && !m.MaterialType.NameAr.Contains("تعبئة", StringComparison.Ordinal))
-                    return BadRequest(new { message = $"Packaging material {m.MaterialNumber} is not of material type 'filling'" });
+                    return BadRequest(new { message = $"Packaging material {m.MaterialNumber} is not of material type 'filling'|مادة التعبئة والتغليف {m.MaterialNumber} ليست من نوع مادة 'تعبئة'" });
 
                 var lineUomIds = pm.UomLines.Select(l => l.UomId).ToList();
                 if (lineUomIds.Distinct().Count() != lineUomIds.Count)
-                    return BadRequest(new { message = $"Duplicate UOM in packaging material {m.MaterialNumber}" });
+                    return BadRequest(new { message = $"Duplicate UOM in packaging material {m.MaterialNumber}|وحدة قياس مكررة في مادة التعبئة والتغليف {m.MaterialNumber}" });
 
                 var lineUoms = await _context.UOMs.Where(u => lineUomIds.Contains(u.Id)).ToListAsync();
                 if (lineUoms.Count != lineUomIds.Count)
-                    return BadRequest(new { message = $"One or more UOMs do not exist for packaging material {m.MaterialNumber}" });
+                    return BadRequest(new { message = $"One or more UOMs do not exist for packaging material {m.MaterialNumber}|وحدة قياس واحدة أو أكثر غير موجودة لمادة التعبئة والتغليف {m.MaterialNumber}" });
 
                 foreach (var line in pm.UomLines)
                 {
                     var box = lineUoms.First(b => b.Id == line.UomId);
                     if (box.Kind != UOMKinds.Material || box.MaterialId != m.Id)
-                        return BadRequest(new { message = $"Box {box.Barcode} is not of packaging material {m.MaterialNumber}" });
+                        return BadRequest(new { message = $"Box {box.Barcode} is not of packaging material {m.MaterialNumber}|الصندوق {box.Barcode} ليس من مادة التعبئة والتغليف {m.MaterialNumber}" });
                     if (box.LocationId != LocationIds.FillingAccepted)
-                        return BadRequest(new { message = $"Box {box.Barcode} is not in Filling Accepted" });
+                        return BadRequest(new { message = $"Box {box.Barcode} is not in Filling Accepted|الصندوق {box.Barcode} ليس في مقبول التعبئة" });
                     if (box.Quantity <= 0)
-                        return BadRequest(new { message = $"Box {box.Barcode} has zero quantity" });
+                        return BadRequest(new { message = $"Box {box.Barcode} has zero quantity|الصندوق {box.Barcode} كميته صفر" });
                     if (line.Quantity > box.Quantity)
-                        return BadRequest(new { message = $"Box {box.Barcode} has only {box.Quantity} available" });
+                        return BadRequest(new { message = $"Box {box.Barcode} has only {box.Quantity} available|الصندوق {box.Barcode} يحتوي فقط على {box.Quantity} متاح" });
                 }
                 pkgMaterials.Add(m);
             }
@@ -259,7 +259,7 @@ namespace neotonic.Controllers
             catch (DbUpdateException ex) when (ex.InnerException is SqlException sqlEx && sqlEx.Number is 2601 or 2627)
             {
                 await tx.RollbackAsync();
-                return Conflict(new { message = "A filling order with this number already exists" });
+                return Conflict(new { message = "A filling order with this number already exists|أمر تعبئة بهذا الرقم موجود بالفعل" });
             }
             catch (InvalidOperationException ex)
             {
@@ -282,11 +282,11 @@ namespace neotonic.Controllers
             var order = await _context.FillingOrders
                 .Include(o => o.ReleaseOrders).ThenInclude(r => r.TransferOrder)
                 .FirstOrDefaultAsync(o => o.Id == id);
-            if (order is null) return NotFound(new { message = "Filling order not found" });
+            if (order is null) return NotFound(new { message = "Filling order not found|أمر التعبئة غير موجود" });
             if (order.Status != FillingOrderStatuses.New)
-                return Conflict(new { message = "Only New filling orders can be marked as Done" });
+                return Conflict(new { message = "Only New filling orders can be marked as Done|يمكن تعليم أوامر التعبئة الجديدة كمكتملة فقط" });
             if (order.ReleaseOrders.Count == 0)
-                return Conflict(new { message = "Filling order has no release orders" });
+                return Conflict(new { message = "Filling order has no release orders|أمر التعبئة لا يحتوي على أوامر صرف" });
 
             await using var tx = await _context.Database.BeginTransactionAsync();
             try
@@ -320,9 +320,9 @@ namespace neotonic.Controllers
             var order = await _context.FillingOrders
                 .Include(o => o.ReleaseOrders).ThenInclude(r => r.TransferOrder)
                 .FirstOrDefaultAsync(o => o.Id == id);
-            if (order is null) return NotFound(new { message = "Filling order not found" });
+            if (order is null) return NotFound(new { message = "Filling order not found|أمر التعبئة غير موجود" });
             if (order.Status != FillingOrderStatuses.Done)
-                return Conflict(new { message = "Only Done filling orders can be started" });
+                return Conflict(new { message = "Only Done filling orders can be started|يمكن بدء أوامر التعبئة المكتملة فقط" });
 
             var notFinished = order.ReleaseOrders
                 .Where(r => r.TransferOrder is null || r.TransferOrder.Status != TransferOrderStatuses.Executed)
@@ -331,7 +331,7 @@ namespace neotonic.Controllers
             if (notFinished.Count > 0)
                 return Conflict(new
                 {
-                    message = $"Cannot start: {notFinished.Count} release order(s) not yet finished",
+                    message = $"Cannot start: {notFinished.Count} release order(s) not yet finished|لا يمكن البدء: {notFinished.Count} أمر(أوامر) صرف لم تنتهِ بعد",
                     releaseOrdersNotFinished = notFinished
                 });
 
@@ -355,34 +355,34 @@ namespace neotonic.Controllers
                 .Include(o => o.SellableProduct)
                 .Include(o => o.AdditionalMaterials)
                 .FirstOrDefaultAsync(o => o.Id == id);
-            if (order is null) return NotFound(new { message = "Filling order not found" });
+            if (order is null) return NotFound(new { message = "Filling order not found|أمر التعبئة غير موجود" });
             if (order.Status != FillingOrderStatuses.InProgress)
-                return Conflict(new { message = "Fill is only available while the order is InProgress" });
+                return Conflict(new { message = "Fill is only available while the order is InProgress|التعبئة متاحة فقط عندما يكون الأمر قيد التنفيذ" });
 
             var bigUom = await _context.UOMs.FirstOrDefaultAsync(u => u.Id == dto.BigUomId);
-            if (bigUom is null) return BadRequest(new { message = "Big UOM not found" });
+            if (bigUom is null) return BadRequest(new { message = "Big UOM not found|وحدة القياس الكبيرة غير موجودة" });
             if (bigUom.Kind != UOMKinds.Product || bigUom.ProductId != order.SellableProduct.SourceProductId)
-                return BadRequest(new { message = "UOM is not a big product UOM for this order's source product" });
+                return BadRequest(new { message = "UOM is not a big product UOM for this order's source product|وحدة القياس ليست وحدة قياس منتج كبيرة لمنتج المصدر الخاص بهذا الأمر" });
             if (bigUom.LocationId != LocationIds.VirtualFilling)
-                return BadRequest(new { message = "Big UOM is not at Virtual Filling" });
+                return BadRequest(new { message = "Big UOM is not at Virtual Filling|وحدة القياس الكبيرة ليست في موقع التعبئة الافتراضي" });
 
             var fillUom = await _context.UOMs.FirstOrDefaultAsync(u => u.Id == dto.FillingMaterialUomId);
-            if (fillUom is null) return BadRequest(new { message = "Filling-material UOM not found" });
+            if (fillUom is null) return BadRequest(new { message = "Filling-material UOM not found|وحدة قياس مادة التعبئة غير موجودة" });
             if (fillUom.Kind != UOMKinds.Material)
-                return BadRequest(new { message = "Filling-material UOM is not a material box" });
+                return BadRequest(new { message = "Filling-material UOM is not a material box|وحدة قياس مادة التعبئة ليست صندوق مادة" });
             if (fillUom.LocationId != LocationIds.VirtualFilling)
-                return BadRequest(new { message = "Filling-material UOM is not at Virtual Filling" });
+                return BadRequest(new { message = "Filling-material UOM is not at Virtual Filling|وحدة قياس مادة التعبئة ليست في موقع التعبئة الافتراضي" });
 
             var allowedMaterialIds = new HashSet<int> { order.FillingMaterialId };
             foreach (var am in order.AdditionalMaterials) allowedMaterialIds.Add(am.MaterialId);
             if (!fillUom.MaterialId.HasValue || !allowedMaterialIds.Contains(fillUom.MaterialId.Value))
-                return BadRequest(new { message = "Filling-material UOM's material is not allowed on this order" });
+                return BadRequest(new { message = "Filling-material UOM's material is not allowed on this order|مادة وحدة قياس التعبئة غير مسموح بها في هذا الأمر" });
 
             var weightPerFill = order.Split * order.SellableProduct.Weight!.Value;
             if (bigUom.Quantity < weightPerFill)
-                return Conflict(new { message = $"Big UOM has only {bigUom.Quantity}, need {weightPerFill}" });
+                return Conflict(new { message = $"Big UOM has only {bigUom.Quantity}, need {weightPerFill}|وحدة القياس الكبيرة تحتوي فقط على {bigUom.Quantity}، المطلوب {weightPerFill}" });
             if (fillUom.Quantity < order.Split)
-                return Conflict(new { message = $"Filling-material UOM has only {fillUom.Quantity}, need {order.Split}" });
+                return Conflict(new { message = $"Filling-material UOM has only {fillUom.Quantity}, need {order.Split}|وحدة قياس مادة التعبئة تحتوي فقط على {fillUom.Quantity}، المطلوب {order.Split}" });
 
             await using var tx = await _context.Database.BeginTransactionAsync();
             try
@@ -428,34 +428,34 @@ namespace neotonic.Controllers
           .Include(o => o.AdditionalMaterials)
           .Include(o => o.PackagingMaterials)
           .FirstOrDefaultAsync(o => o.Id == id);
-            if (order is null) return NotFound(new { message = "Filling order not found" });
+            if (order is null) return NotFound(new { message = "Filling order not found|أمر التعبئة غير موجود" });
             if (order.Status != FillingOrderStatuses.InProgress)
-                return Conflict(new { message = "Get-Filling is only available while the order is InProgress" });
+                return Conflict(new { message = "Get-Filling is only available while the order is InProgress|الحصول على التعبئة متاح فقط عندما يكون الأمر قيد التنفيذ" });
 
             var allowedMaterialIds = new HashSet<int> { order.FillingMaterialId };
             foreach (var am in order.AdditionalMaterials) allowedMaterialIds.Add(am.MaterialId);
             foreach (var pm in order.PackagingMaterials) allowedMaterialIds.Add(pm.MaterialId);
             if (!allowedMaterialIds.Contains(dto.FillingMaterialId))
-                return BadRequest(new { message = "This material is not on the order's allowed filling-material list" });
+                return BadRequest(new { message = "This material is not on the order's allowed filling-material list|هذه المادة ليست ضمن قائمة مواد التعبئة المسموح بها للأمر" });
 
             var material = await _context.Materials.FindAsync(dto.FillingMaterialId);
             if (material is null || !material.IsActive)
-                return BadRequest(new { message = "Filling material does not exist or is inactive" });
+                return BadRequest(new { message = "Filling material does not exist or is inactive|مادة التعبئة غير موجود أو غير نشط" });
 
             var uomIds = dto.Lines.Select(l => l.UomId).ToList();
             if (uomIds.Distinct().Count() != uomIds.Count)
-                return BadRequest(new { message = "Duplicate UOM in lines" });
+                return BadRequest(new { message = "Duplicate UOM in lines|وحدة قياس مكررة في السطور" });
 
             foreach (var line in dto.Lines)
             {
                 var box = await _context.UOMs.FirstOrDefaultAsync(u => u.Id == line.UomId);
-                if (box is null) return BadRequest(new { message = $"Box {line.UomId} does not exist" });
+                if (box is null) return BadRequest(new { message = $"Box {line.UomId} does not exist|الصندوق {line.UomId} غير موجود" });
                 if (box.Kind != UOMKinds.Material || box.MaterialId != material.Id)
-                    return BadRequest(new { message = $"Box {box.Barcode} is not of the requested material" });
+                    return BadRequest(new { message = $"Box {box.Barcode} is not of the requested material|الصندوق {box.Barcode} ليس من المادة المطلوبة" });
                 if (box.LocationId != LocationIds.FillingAccepted)
-                    return BadRequest(new { message = $"Box {box.Barcode} is not in Filling Accepted" });
+                    return BadRequest(new { message = $"Box {box.Barcode} is not in Filling Accepted|الصندوق {box.Barcode} ليس في مقبول التعبئة" });
                 if (line.Quantity > box.Quantity)
-                    return BadRequest(new { message = $"Box {box.Barcode} has only {box.Quantity} available" });
+                    return BadRequest(new { message = $"Box {box.Barcode} has only {box.Quantity} available|الصندوق {box.Barcode} يحتوي فقط على {box.Quantity} متاح" });
             }
 
             await using var tx = await _context.Database.BeginTransactionAsync();
@@ -503,24 +503,24 @@ namespace neotonic.Controllers
                 .Include(o => o.AdditionalMaterials)
                 .Include(o => o.PackagingMaterials)
                 .FirstOrDefaultAsync(o => o.Id == id);
-            if (order is null) return NotFound(new { message = "Filling order not found" });
+            if (order is null) return NotFound(new { message = "Filling order not found|أمر التعبئة غير موجود" });
             if (order.Status != FillingOrderStatuses.InProgress)
-                return Conflict(new { message = "Scrap is only available while the order is InProgress" });
+                return Conflict(new { message = "Scrap is only available while the order is InProgress|الإتلاف متاح فقط عندما يكون الأمر قيد التنفيذ" });
 
             var box = await _context.UOMs.FirstOrDefaultAsync(u => u.Id == dto.FillingMaterialUomId);
-            if (box is null) return BadRequest(new { message = "Filling-material UOM not found" });
+            if (box is null) return BadRequest(new { message = "Filling-material UOM not found|وحدة قياس مادة التعبئة غير موجودة" });
             if (box.Kind != UOMKinds.Material)
-                return BadRequest(new { message = "UOM is not a material box" });
+                return BadRequest(new { message = "UOM is not a material box|وحدة القياس ليست صندوق مادة" });
             if (box.LocationId != LocationIds.VirtualFilling)
-                return BadRequest(new { message = "UOM is not at Virtual Filling" });
+                return BadRequest(new { message = "UOM is not at Virtual Filling|وحدة القياس ليست في موقع التعبئة الافتراضي" });
             if (dto.Units > box.Quantity)
-                return Conflict(new { message = $"UOM has only {box.Quantity} units" });
+                return Conflict(new { message = $"UOM has only {box.Quantity} units|وحدة القياس تحتوي فقط على {box.Quantity} وحدة" });
 
             var allowedMaterialIds = new HashSet<int> { order.FillingMaterialId };
             foreach (var am in order.AdditionalMaterials) allowedMaterialIds.Add(am.MaterialId);
             foreach (var pm in order.PackagingMaterials) allowedMaterialIds.Add(pm.MaterialId);
             if (!box.MaterialId.HasValue || !allowedMaterialIds.Contains(box.MaterialId.Value))
-                return BadRequest(new { message = "UOM's material is not on the order's allowed filling-material list" });
+                return BadRequest(new { message = "UOM's material is not on the order's allowed filling-material list|مادة وحدة القياس ليست ضمن قائمة مواد التعبئة المسموح بها للأمر" });
 
             await using var tx = await _context.Database.BeginTransactionAsync();
             try
@@ -603,11 +603,11 @@ namespace neotonic.Controllers
                  .Include(o => o.Fills).ThenInclude(f => f.BigUom)
                  .Include(o => o.PackagingMaterials)
                  .FirstOrDefaultAsync(o => o.Id == id);
-            if (order is null) return NotFound(new { message = "Filling order not found" });
+            if (order is null) return NotFound(new { message = "Filling order not found|أمر التعبئة غير موجود" });
             if (order.Status != FillingOrderStatuses.InProgress)
-                return Conflict(new { message = "Finish requires the order to be InProgress" });
+                return Conflict(new { message = "Finish requires the order to be InProgress|الإنهاء يتطلب أن يكون الأمر قيد التنفيذ" });
             if (order.Fills.Count == 0)
-                return Conflict(new { message = "No fills recorded" });
+                return Conflict(new { message = "No fills recorded|لا توجد تعبئات مسجلة" });
 
             await using var tx = await _context.Database.BeginTransactionAsync();
             try
@@ -968,7 +968,7 @@ namespace neotonic.Controllers
                 .Include(o => o.ReleaseOrders).ThenInclude(r => r.TransferOrder!)
                     .ThenInclude(t => t.Lines)
                 .FirstOrDefaultAsync(o => o.Id == id);
-            if (order is null) return NotFound(new { message = "Filling order not found" });
+            if (order is null) return NotFound(new { message = "Filling order not found|أمر التعبئة غير موجود" });
 
             var totalPacks = order.Fills.Count;
             var totalUnits = order.Fills.Sum(f => f.UnitsInPack);
@@ -1052,9 +1052,9 @@ namespace neotonic.Controllers
             var order = await _context.FillingOrders
                 .Include(o => o.AdditionalMaterials)
                 .FirstOrDefaultAsync(o => o.Id == id);
-            if (order is null) return NotFound(new { message = "Filling order not found" });
+            if (order is null) return NotFound(new { message = "Filling order not found|أمر التعبئة غير موجود" });
             if (order.Status != FillingOrderStatuses.New)
-                return Conflict(new { message = "Only New filling orders can be edited" });
+                return Conflict(new { message = "Only New filling orders can be edited|يمكن تعديل أوامر التعبئة الجديدة فقط" });
 
             if (dto.OrderDate.HasValue) order.OrderDate = dto.OrderDate.Value;
             if (!string.IsNullOrWhiteSpace(dto.DepartmentName)) order.DepartmentName = dto.DepartmentName.Trim();
@@ -1071,12 +1071,12 @@ namespace neotonic.Controllers
                         .Where(m => ids.Contains(m.Id) && m.IsActive)
                         .ToListAsync();
                     if (mats.Count != ids.Count)
-                        return BadRequest(new { message = "One or more additional materials do not exist or are inactive" });
+                        return BadRequest(new { message = "One or more additional materials do not exist or are inactive|مادة إضافية واحدة أو أكثر غير موجودة أو غير نشطة" });
                     var notFilling = mats.Where(m =>
                         !m.MaterialType.NameEn.Contains("filling", StringComparison.OrdinalIgnoreCase)
                         && !m.MaterialType.NameAr.Contains("تعبئة", StringComparison.Ordinal)).ToList();
                     if (notFilling.Count > 0)
-                        return BadRequest(new { message = "Some additional materials are not filling-type" });
+                        return BadRequest(new { message = "Some additional materials are not filling-type|بعض المواد الإضافية ليست من نوع تعبئة" });
                 }
                 _context.FillingOrderAdditionalMaterials.RemoveRange(order.AdditionalMaterials);
                 _context.FillingOrderAdditionalMaterials.AddRange(ids.Select(mid => new FillingOrderAdditionalMaterial
@@ -1141,7 +1141,7 @@ namespace neotonic.Controllers
         public async Task<IActionResult> GetOne(int id)
         {
             var exists = await _context.FillingOrders.AnyAsync(o => o.Id == id);
-            if (!exists) return NotFound(new { message = "Filling order not found" });
+            if (!exists) return NotFound(new { message = "Filling order not found|أمر التعبئة غير موجود" });
             return Ok(await ToResponseDto(id));
         }
 
@@ -1150,13 +1150,13 @@ namespace neotonic.Controllers
         public async Task<IActionResult> ChangeStatus(int id, DTOs.ChangeStatusDto dto)
         {
             var order = await _context.FillingOrders.FindAsync(id);
-            if (order is null) return NotFound(new { message = "Filling order not found" });
+            if (order is null) return NotFound(new { message = "Filling order not found|أمر التعبئة غير موجود" });
             order.IsActive = dto.IsActive;
             await _context.SaveChangesAsync();
             await _audit.LogAsync(User, dto.IsActive ? "ActivateFillingOrder" : "DeactivateFillingOrder",
                 $"{(dto.IsActive ? "Activated" : "Deactivated")} filling order '{order.Number}' (Id: {order.Id})",
                 HttpContext.Connection.RemoteIpAddress?.ToString());
-            return Ok(new { message = $"Filling order {(dto.IsActive ? "activated" : "deactivated")} successfully" });
+            return Ok(new { message = $"Filling order {(dto.IsActive ? "activated" : "deactivated")} successfully|أمر التعبئة {(dto.IsActive ? "تم تفعيله" : "تم تعطيله")} بنجاح" });
         }
 
         [Authorize(Roles = "Admin")]
@@ -1166,12 +1166,12 @@ namespace neotonic.Controllers
             var order = await _context.FillingOrders
                 .Include(o => o.ReleaseOrders).ThenInclude(r => r.TransferOrder)
                 .FirstOrDefaultAsync(o => o.Id == id);
-            if (order is null) return NotFound(new { message = "Filling order not found" });
+            if (order is null) return NotFound(new { message = "Filling order not found|أمر التعبئة غير موجود" });
             if (order.Status != FillingOrderStatuses.New)
-                return Conflict(new { message = "Only New filling orders can be deleted" });
+                return Conflict(new { message = "Only New filling orders can be deleted|يمكن حذف أوامر التعبئة الجديدة فقط" });
             if (order.ReleaseOrders.Any(r => r.TransferOrder is not null
                                             && r.TransferOrder.Status != TransferOrderStatuses.New))
-                return Conflict(new { message = "Cannot delete: one or more release orders are already in use" });
+                return Conflict(new { message = "Cannot delete: one or more release orders are already in use|لا يمكن الحذف: أمر صرف واحد أو أكثر قيد الاستخدام بالفعل" });
 
             await using var tx = await _context.Database.BeginTransactionAsync();
             try
@@ -1190,7 +1190,7 @@ namespace neotonic.Controllers
                 await _audit.LogAsync(User, "DeleteFillingOrder",
                     $"Deleted filling order '{order.Number}' (Id: {order.Id})",
                     HttpContext.Connection.RemoteIpAddress?.ToString());
-                return Ok(new { message = "Filling order deleted successfully" });
+                return Ok(new { message = "Filling order deleted successfully|تم حذف أمر التعبئة بنجاح" });
             }
             catch (DbUpdateException) { await tx.RollbackAsync(); return Conflict(await _context.GetDeleteConflictsAsync(order)); }
             catch { await tx.RollbackAsync(); throw; }

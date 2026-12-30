@@ -1,4 +1,4 @@
-﻿using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
@@ -43,10 +43,10 @@ namespace neotonic.Controllers
                 .FirstOrDefaultAsync(s => s.Id == dto.SampleId);
 
             if (sample is null || !sample.IsActive)
-                return BadRequest(new { message = "Sample does not exist or is inactive" });
+                return BadRequest(new { message = "Sample does not exist or is inactive|العينة غير موجود أو غير نشط" });
 
             if (sample.SampleType == SampleTypes.Manufacturing || sample.SampleType == SampleTypes.Sedimentary)
-                return BadRequest(new { message = "Manufacturing and sedimentary samples use the manufacturing certificate flow, not the standard certificate of analysis" });
+                return BadRequest(new { message = "Manufacturing and sedimentary samples use the manufacturing certificate flow, not the standard certificate of analysis|عينات التصنيع والعينات الراسبية تستخدم مسار شهادة التصنيع وليس شهادة التحليل القياسية" });
             // Sample's material type check — reject filling materials
             var materialType = sample.SampleType == SampleTypes.Supplier
                 ? sample.ContractReview?.RFQ?.Material?.MaterialType
@@ -54,10 +54,10 @@ namespace neotonic.Controllers
             if (materialType is not null &&
                 (materialType.NameEn.Contains("filling", StringComparison.OrdinalIgnoreCase)
                  || materialType.NameAr.Contains("تعبئة", StringComparison.Ordinal)))
-                return BadRequest(new { message = "Filling material samples use the filling certificate flow, not the standard certificate of analysis" });
+                return BadRequest(new { message = "Filling material samples use the filling certificate flow, not the standard certificate of analysis|عينات مواد التعبئة تستخدم مسار شهادة التعبئة وليس شهادة التحليل القياسية" });
             var analysisDate = dto.AnalysisDate!.Value;
             if (analysisDate.Date < sample.SampleDate.Date)
-                return BadRequest(new { message = "Analysis date cannot be before the sample date" });
+                return BadRequest(new { message = "Analysis date cannot be before the sample date|لا يمكن أن يكون تاريخ التحليل قبل تاريخ العينة" });
 
             var certificate = new CertificateOfAnalysis
             {
@@ -94,7 +94,7 @@ namespace neotonic.Controllers
             catch (DbUpdateException ex) when (ex.InnerException is SqlException sqlEx && sqlEx.Number is 2601 or 2627)
             {
                 await tx.RollbackAsync();
-                return Conflict(new { message = "A certificate of analysis with this number already exists" });
+                return Conflict(new { message = "A certificate of analysis with this number already exists|شهادة تحليل بهذا الرقم موجودة بالفعل" });
             }
             catch
             {
@@ -117,7 +117,7 @@ namespace neotonic.Controllers
         {
             var certificate = await _context.CertificatesOfAnalysis.FindAsync(id);
             if (certificate is null)
-                return NotFound(new { message = "Certificate of analysis not found" });
+                return NotFound(new { message = "Certificate of analysis not found|شهادة التحليل غير موجود" });
 
             if (!string.IsNullOrWhiteSpace(dto.Number))
                 certificate.Number = dto.Number.Trim();
@@ -129,9 +129,9 @@ namespace neotonic.Controllers
             {
                 var newSample = await _context.Samples.FindAsync(dto.SampleId.Value);
                 if (newSample is null || !newSample.IsActive)
-                    return BadRequest(new { message = "Sample does not exist or is inactive" });
+                    return BadRequest(new { message = "Sample does not exist or is inactive|العينة غير موجود أو غير نشط" });
                 if (newSample.SampleType == SampleTypes.Manufacturing || newSample.SampleType == SampleTypes.Sedimentary)
-                    return BadRequest(new { message = "Manufacturing and sedimentary samples use the manufacturing certificate flow" });
+                    return BadRequest(new { message = "Manufacturing and sedimentary samples use the manufacturing certificate flow|عينات التصنيع والعينات الراسبية تستخدم مسار شهادة التصنيع" });
                 certificate.SampleId = newSample.Id;
             }
 
@@ -139,7 +139,7 @@ namespace neotonic.Controllers
             {
                 var sample = await _context.Samples.FindAsync(certificate.SampleId);
                 if (certificate.AnalysisDate.Date < sample!.SampleDate.Date)
-                    return BadRequest(new { message = "Analysis date cannot be before the sample date" });
+                    return BadRequest(new { message = "Analysis date cannot be before the sample date|لا يمكن أن يكون تاريخ التحليل قبل تاريخ العينة" });
             }
 
             if (dto.PhysicalAppearance != null) certificate.PhysicalAppearance = Normalize(dto.PhysicalAppearance);
@@ -157,7 +157,7 @@ namespace neotonic.Controllers
             }
             catch (DbUpdateException ex) when (ex.InnerException is SqlException sqlEx && sqlEx.Number is 2601 or 2627)
             {
-                return Conflict(new { message = "A certificate of analysis with this number already exists" });
+                return Conflict(new { message = "A certificate of analysis with this number already exists|شهادة تحليل بهذا الرقم موجودة بالفعل" });
             }
 
             await _auditLogService.LogAsync(
@@ -197,7 +197,7 @@ namespace neotonic.Controllers
                 if (certificate is null)
                 {
                     await tx.RollbackAsync();
-                    return NotFound(new { message = "Certificate of analysis not found" });
+                    return NotFound(new { message = "Certificate of analysis not found|شهادة التحليل غير موجود" });
                 }
 
                 var sample = certificate.Sample;
@@ -212,7 +212,7 @@ namespace neotonic.Controllers
                     if (sample.UomId is null)
                     {
                         await tx.RollbackAsync();
-                        return BadRequest(new { message = "Delivery sample is not linked to a box" });
+                        return BadRequest(new { message = "Delivery sample is not linked to a box|عينة التسليم غير مرتبطة بصندوق" });
                     }
 
                     // Lock the box.
@@ -224,7 +224,7 @@ namespace neotonic.Controllers
                     if (box is null)
                     {
                         await tx.RollbackAsync();
-                        return BadRequest(new { message = "Box for this sample no longer exists" });
+                        return BadRequest(new { message = "Box for this sample no longer exists|الصندوق الخاص بهذه العينة لم يعد موجوداً" });
                     }
 
                     // Reservation guard: any Done transfer line referencing this box blocks the change.
@@ -233,7 +233,7 @@ namespace neotonic.Controllers
                     if (hasDoneReservation)
                     {
                         await tx.RollbackAsync();
-                        return Conflict(new { message = "Box is reserved on a Done transfer order; change the result after it is executed or cancelled" });
+                        return Conflict(new { message = "Box is reserved on a Done transfer order; change the result after it is executed or cancelled|الصندوق محجوز في أمر تحويل مكتمل، غيّر النتيجة بعد تنفيذه أو إلغائه" });
                     }
 
                     // Current-zone guard.
@@ -242,7 +242,7 @@ namespace neotonic.Controllers
                     if (box.Location.Kind != LocationKinds.Inventory || box.Location.Zone is null)
                     {
                         await tx.RollbackAsync();
-                        return Conflict(new { message = "Box is not in a real inventory zone; cannot apply certificate result" });
+                        return Conflict(new { message = "Box is not in a real inventory zone; cannot apply certificate result|الصندوق ليس في منطقة مخزون فعلية، لا يمكن تطبيق نتيجة الشهادة" });
                     }
 
                     var invId = box.Location.InventoryId!.Value;
@@ -256,7 +256,7 @@ namespace neotonic.Controllers
                     if (targetLocation is null)
                     {
                         await tx.RollbackAsync();
-                        return Conflict(new { message = "Target zone is missing from the inventory" });
+                        return Conflict(new { message = "Target zone is missing from the inventory|منطقة الهدف مفقودة من المخزون" });
                     }
 
                     if (box.LocationId == targetLocation.Id && box.ShelfId is null)
@@ -342,12 +342,12 @@ namespace neotonic.Controllers
             catch (DbUpdateException ex) when (ex.InnerException is SqlException sqlEx && sqlEx.Number is 2601 or 2627)
             {
                 await tx.RollbackAsync();
-                return Conflict(new { message = "A certificate of analysis with this number already exists" });
+                return Conflict(new { message = "A certificate of analysis with this number already exists|شهادة تحليل بهذا الرقم موجودة بالفعل" });
             }
             catch
             {
                 await tx.RollbackAsync();
-                return StatusCode(500, new { message = "An unexpected error occurred while setting the certificate result" });
+                return StatusCode(500, new { message = "An unexpected error occurred while setting the certificate result|حدث خطأ غير متوقع أثناء تعيين نتيجة الشهادة" });
             }
         }
 
@@ -400,7 +400,7 @@ namespace neotonic.Controllers
         public async Task<IActionResult> GetOne(int id)
         {
             var coa = await _context.CertificatesOfAnalysis.FindAsync(id);
-            if (coa is null) return NotFound(new { message = "Certificate of Analysis not found" });
+            if (coa is null) return NotFound(new { message = "Certificate of Analysis not found|شهادة التحليل غير موجودة" });
             return Ok(await ToResponseDto(id));
         }
         [Authorize(Roles = "Admin, Technical, Manager")]
@@ -409,7 +409,7 @@ namespace neotonic.Controllers
         {
             var certificate = await _context.CertificatesOfAnalysis.FindAsync(id);
             if (certificate is null)
-                return NotFound(new { message = "Certificate of analysis not found" });
+                return NotFound(new { message = "Certificate of analysis not found|شهادة التحليل غير موجود" });
 
             certificate.IsActive = dto.IsActive;
             await _context.SaveChangesAsync();
@@ -420,7 +420,7 @@ namespace neotonic.Controllers
                 $"{(dto.IsActive ? "Activated" : "Deactivated")} certificate of analysis '{certificate.Number}' (Id: {certificate.Id})",
                 HttpContext.Connection.RemoteIpAddress?.ToString());
 
-            return Ok(new { message = $"Certificate of analysis {(dto.IsActive ? "activated" : "deactivated")} successfully" });
+            return Ok(new { message = $"Certificate of analysis {(dto.IsActive ? "activated" : "deactivated")} successfully|شهادة التحليل {(dto.IsActive ? "تم تفعيله" : "تم تعطيله")} بنجاح" });
         }
 
         [Authorize(Roles = "Admin")]
@@ -429,7 +429,7 @@ namespace neotonic.Controllers
         {
             var certificate = await _context.CertificatesOfAnalysis.FindAsync(id);
             if (certificate is null)
-                return NotFound(new { message = "Certificate of analysis not found" });
+                return NotFound(new { message = "Certificate of analysis not found|شهادة التحليل غير موجود" });
 
             _context.CertificatesOfAnalysis.Remove(certificate);
 
@@ -449,7 +449,7 @@ namespace neotonic.Controllers
                 $"Deleted certificate of analysis '{certificate.Number}' (Id: {certificate.Id})",
                 HttpContext.Connection.RemoteIpAddress?.ToString());
 
-            return Ok(new { message = "Certificate of analysis deleted successfully" });
+            return Ok(new { message = "Certificate of analysis deleted successfully|تم حذف شهادة التحليل بنجاح" });
         }
 
         // ---------------------------------------------------------------

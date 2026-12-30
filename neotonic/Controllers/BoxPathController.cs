@@ -1,4 +1,4 @@
-﻿using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Data.SqlClient;
@@ -31,7 +31,7 @@ namespace neotonic.Controllers
         {
             if (string.IsNullOrWhiteSpace(dto.Name) || string.IsNullOrWhiteSpace(dto.Code))
             {
-                return BadRequest(new { message = "Name and Code are both required" });
+                return BadRequest(new { message = "Name and Code are both required|الاسم والرمز مطلوبان كلاهما" });
             }
 
             var boxpath = new BoxPath
@@ -46,7 +46,7 @@ namespace neotonic.Controllers
             }
             catch (DbUpdateException ex) when (ex.InnerException is SqlException sqlEx && sqlEx.Number is 2601 or 2627)
             {
-                return Conflict(new { message = "A box path with this code already exists" });
+                return Conflict(new { message = "A box path with this code already exists|مسار صندوق بهذا الرمز موجود بالفعل" });
             }
             await _auditLogService.LogAsync(
     User,
@@ -62,12 +62,12 @@ namespace neotonic.Controllers
             if (string.IsNullOrWhiteSpace(dto.Code)) dto.Code = null;
             if (dto.Name == null && dto.Code == null)
             {
-                return BadRequest(new { message = "At least one of Name or Code must be provided" });
+                return BadRequest(new { message = "At least one of Name or Code must be provided|يجب توفير الاسم أو الرمز على الأقل" });
             }
             var boxpath = await _context.BoxPaths.FindAsync(id);
             if (boxpath == null)
             {
-                return NotFound(new { message = "Box Path not found" });
+                return NotFound(new { message = "Box Path not found|مسار الصندوق غير موجود" });
             }
             var oldName = boxpath.Name;
             var oldCode = boxpath.Code;
@@ -85,7 +85,7 @@ namespace neotonic.Controllers
             }
             catch (DbUpdateException ex) when (ex.InnerException is SqlException sqlEx && sqlEx.Number is 2601 or 2627)
             {
-                return Conflict(new { message = "A box path with this code already exists" });
+                return Conflict(new { message = "A box path with this code already exists|مسار صندوق بهذا الرمز موجود بالفعل" });
             }
             await _auditLogService.LogAsync(
     User,
@@ -134,7 +134,7 @@ namespace neotonic.Controllers
             var boxPath = await _context.BoxPaths.FindAsync(id);
             if (boxPath == null)
             {
-                return NotFound(new { message = "Box Path not found" });
+                return NotFound(new { message = "Box Path not found|مسار الصندوق غير موجود" });
             }
             _context.BoxPaths.Remove(boxPath);
 
@@ -155,7 +155,7 @@ namespace neotonic.Controllers
                 $"Deleted box path '{boxPath.Name}' / '{boxPath.Code}' (Id: {boxPath.Id})",
                 HttpContext.Connection.RemoteIpAddress?.ToString());
 
-            return Ok(new { message = "Box Path deleted successfully" });
+            return Ok(new { message = "Box Path deleted successfully|تم حذف مسار الصندوق بنجاح" });
         }
         [Authorize(Roles = "Admin")]
         [HttpPut("status/{id}")]
@@ -164,7 +164,7 @@ namespace neotonic.Controllers
             var boxPath = await _context.BoxPaths.FindAsync(id);
             if (boxPath == null)
             {
-                return NotFound(new { message = "Box Path not found" });
+                return NotFound(new { message = "Box Path not found|مسار الصندوق غير موجود" });
             }
 
             boxPath.IsActive = dto.IsActive;
@@ -175,7 +175,7 @@ namespace neotonic.Controllers
      $"{(dto.IsActive ? "Activated" : "Deactivated")} boxPath '{boxPath.Name}' / '{boxPath.Code}' (Id: {boxPath.Id})",
      HttpContext.Connection.RemoteIpAddress?.ToString());
 
-            return Ok(new { message = $"BoxPath {(dto.IsActive ? "activated" : "deactivated")} successfully" });
+            return Ok(new { message = $"BoxPath {(dto.IsActive ? "activated" : "deactivated")} successfully|مسار الصندوق {(dto.IsActive ? "تم تفعيله" : "تم تعطيله")} بنجاح" });
         }
     }
 }

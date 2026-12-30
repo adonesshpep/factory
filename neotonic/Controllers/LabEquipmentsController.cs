@@ -1,4 +1,4 @@
-﻿using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using neotonic.DTOs;
@@ -34,14 +34,14 @@ namespace neotonic.Controllers
             var nameAr = dto.NameAr?.Trim();
             if (!BilingualFieldResolver.TryResolve(nameEn, nameAr, out var resolvedNameEn, out var resolvedNameAr))
             {
-                return BadRequest(new { message = "At least one of English Name or Arabic Name must be provided" });
+                return BadRequest(new { message = "At least one of English Name or Arabic Name must be provided|يجب توفير الاسم بالإنجليزية أو بالعربية على الأقل" });
             }
 
             var jobEn = dto.JobEn?.Trim();
             var jobAr = dto.JobAr?.Trim();
             if (!BilingualFieldResolver.TryResolve(jobEn, jobAr, out var resolvedJobEn, out var resolvedJobAr))
             {
-                return BadRequest(new { message = "At least one of English Job or Arabic Job must be provided" });
+                return BadRequest(new { message = "At least one of English Job or Arabic Job must be provided|يجب توفير المسمى الوظيفي بالإنجليزية أو بالعربية على الأقل" });
             }
 
             var equipment = new LabEquipment
@@ -73,7 +73,7 @@ namespace neotonic.Controllers
             var equipment = await _context.LabEquipments.FindAsync(id);
             if (equipment is null)
             {
-                return NotFound(new { message = "Lab equipment not found" });
+                return NotFound(new { message = "Lab equipment not found|معدات المختبر غير موجود" });
             }
 
             var nameEn = string.IsNullOrWhiteSpace(dto.NameEn) ? null : dto.NameEn.Trim();
@@ -148,7 +148,7 @@ namespace neotonic.Controllers
             var equipment = await _context.LabEquipments.FindAsync(id);
             if (equipment is null)
             {
-                return NotFound(new { message = "Lab equipment not found" });
+                return NotFound(new { message = "Lab equipment not found|معدات المختبر غير موجود" });
             }
 
             equipment.IsActive = dto.IsActive;
@@ -160,7 +160,7 @@ namespace neotonic.Controllers
                 $"{(dto.IsActive ? "Activated" : "Deactivated")} lab equipment '{equipment.NameEn}' / '{equipment.NameAr}' (Id: {equipment.Id})",
                 HttpContext.Connection.RemoteIpAddress?.ToString());
 
-            return Ok(new { message = $"Lab equipment {(dto.IsActive ? "activated" : "deactivated")} successfully" });
+            return Ok(new { message = $"Lab equipment {(dto.IsActive ? "activated" : "deactivated")} successfully|معدات المختبر {(dto.IsActive ? "تم تفعيله" : "تم تعطيله")} بنجاح" });
         }
 
         [Authorize(Roles = "Admin")]
@@ -170,7 +170,7 @@ namespace neotonic.Controllers
             var equipment = await _context.LabEquipments.FindAsync(id);
             if (equipment is null)
             {
-                return NotFound(new { message = "Lab equipment not found" });
+                return NotFound(new { message = "Lab equipment not found|معدات المختبر غير موجود" });
             }
 
             _context.LabEquipments.Remove(equipment);
@@ -191,7 +191,7 @@ namespace neotonic.Controllers
                 $"Deleted lab equipment '{equipment.NameEn}' / '{equipment.NameAr}' (Id: {equipment.Id})",
                 HttpContext.Connection.RemoteIpAddress?.ToString());
 
-            return Ok(new { message = "Lab equipment deleted successfully" });
+            return Ok(new { message = "Lab equipment deleted successfully|تم حذف معدات المختبر بنجاح" });
         }
 
         private static LabEquipmentResponseDto ToResponseDto(LabEquipment equipment) => new()

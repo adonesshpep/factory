@@ -1,4 +1,4 @@
-﻿using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Data.SqlClient;
@@ -32,36 +32,36 @@ namespace neotonic.Controllers
             var nameEn = dto.NameEn?.Trim();
             var nameAr = dto.NameAr?.Trim();
             if (!BilingualFieldResolver.TryResolve(nameEn, nameAr, out var resolvedEn, out var resolvedAr))
-                return BadRequest(new { message = "At least one of English Name or Arabic Name must be provided" });
+                return BadRequest(new { message = "At least one of English Name or Arabic Name must be provided|يجب توفير الاسم بالإنجليزية أو بالعربية على الأقل" });
 
             // 2. Category check
             var category = await _context.Categories.FindAsync(dto.CategoryId);
             if (category is null || !category.IsActive)
-                return BadRequest(new { message = "Category does not exist or is inactive" });
+                return BadRequest(new { message = "Category does not exist or is inactive|الفئة غير موجود أو غير نشط" });
 
             // 3. Kind-based forbidden-field checks — before any entity lookups,
             //    so a Sellable with ProtocolId fails fast without wasting DB queries.
             if (dto.Kind == ProductKinds.Sellable)
             {
                 if (dto.Weight is null || dto.Weight <= 0)
-                    return BadRequest(new { message = "Weight is required and must be greater than zero for sellable products" });
+                    return BadRequest(new { message = "Weight is required and must be greater than zero for sellable products|الوزن مطلوب ويجب أن يكون أكبر من صفر للمنتجات القابلة للبيع" });
                 if (dto.SourceProductId is null)
-                    return BadRequest(new { message = "Source product is required for sellable products" });
+                    return BadRequest(new { message = "Source product is required for sellable products|المنتج المصدر مطلوب للمنتجات القابلة للبيع" });
                 if (dto.ProtocolId.HasValue)
-                    return BadRequest(new { message = "Protocol is only valid for storage products" });
+                    return BadRequest(new { message = "Protocol is only valid for storage products|البروتوكول صالح فقط لمنتجات التخزين" });
                 if (dto.ImpurityMaterialId.HasValue)
-                    return BadRequest(new { message = "Impurity material is only valid for storage products" });
+                    return BadRequest(new { message = "Impurity material is only valid for storage products|مادة الشوائب صالحة فقط لمنتجات التخزين" });
                 if (dto.SedimentaryMaterialId.HasValue)
-                    return BadRequest(new { message = "Sedimentary material is only valid for storage products" });
+                    return BadRequest(new { message = "Sedimentary material is only valid for storage products|مادة الرواسب صالحة فقط لمنتجات التخزين" });
                 if (!string.IsNullOrWhiteSpace(dto.LotCode))
-                    return BadRequest(new { message = "Lot code is only valid for storage products" });
+                    return BadRequest(new { message = "Lot code is only valid for storage products|رمز التشغيلة صالح فقط لمنتجات التخزين" });
             }
             else // Storage
             {
                 if (dto.Weight is not null)
-                    return BadRequest(new { message = "Weight is only valid for sellable products" });
+                    return BadRequest(new { message = "Weight is only valid for sellable products|الوزن صالح فقط للمنتجات القابلة للبيع" });
                 if (dto.SourceProductId is not null)
-                    return BadRequest(new { message = "Source product is only valid for sellable products" });
+                    return BadRequest(new { message = "Source product is only valid for sellable products|المنتج المصدر صالح فقط للمنتجات القابلة للبيع" });
             }
 
             // 4. Referenced-entity existence checks — only for fields the kind allows
@@ -71,32 +71,32 @@ namespace neotonic.Controllers
                     .Include(p => p.StepType)
                     .FirstOrDefaultAsync(p => p.Id == dto.ProtocolId.Value);
                 if (protocol is null || !protocol.IsActive)
-                    return BadRequest(new { message = "Protocol does not exist or is inactive" });
+                    return BadRequest(new { message = "Protocol does not exist or is inactive|البروتوكول غير موجود أو غير نشط" });
                 if (!ManufacturingStepType.Matches(protocol.StepType))
-                    return BadRequest(new { message = "Protocol is not a manufacturing protocol" });
+                    return BadRequest(new { message = "Protocol is not a manufacturing protocol|البروتوكول ليس بروتوكول تصنيع" });
             }
             if (dto.ImpurityMaterialId.HasValue)
             {
                 var impurity = await _context.Materials
                     .FirstOrDefaultAsync(m => m.Id == dto.ImpurityMaterialId.Value && m.IsActive);
                 if (impurity is null)
-                    return BadRequest(new { message = "Impurity material does not exist or is inactive" });
+                    return BadRequest(new { message = "Impurity material does not exist or is inactive|مادة الشوائب غير موجودة أو غير نشطة" });
             }
             if (dto.SedimentaryMaterialId.HasValue)
             {
                 var sedimentary = await _context.Materials
                     .FirstOrDefaultAsync(m => m.Id == dto.SedimentaryMaterialId.Value && m.IsActive);
                 if (sedimentary is null)
-                    return BadRequest(new { message = "Sedimentary material does not exist or is inactive" });
+                    return BadRequest(new { message = "Sedimentary material does not exist or is inactive|مادة الرواسب غير موجودة أو غير نشطة" });
             }
             if (dto.SourceProductId.HasValue)
             {
                 var source = await _context.Products
                     .FirstOrDefaultAsync(p => p.Id == dto.SourceProductId.Value && p.IsActive);
                 if (source is null)
-                    return BadRequest(new { message = "Source product does not exist or is inactive" });
+                    return BadRequest(new { message = "Source product does not exist or is inactive|المنتج المصدر غير موجود أو غير نشط" });
                 if (source.Kind != ProductKinds.Storage)
-                    return BadRequest(new { message = "Source product must be a Storage product" });
+                    return BadRequest(new { message = "Source product must be a Storage product|يجب أن يكون المنتج المصدر منتج تخزين" });
             }
 
             // 5. Build product
@@ -134,7 +134,7 @@ namespace neotonic.Controllers
                     sqlEx.Message.Contains("ix_products_name_ar") ? "Arabic name" :
                     "value";
 
-                return Conflict(new { message = $"A product with this {field} already exists" });
+                return Conflict(new { message = $"A product with this {field} already exists|المنتج بهذا هذا الحقل موجود بالفعل" });
             }
 
             await _auditLogService.LogAsync(
@@ -151,30 +151,30 @@ namespace neotonic.Controllers
         {
             var product = await _context.Products.FindAsync(id);
             if (product is null)
-                return NotFound(new { message = "Product not found" });
+                return NotFound(new { message = "Product not found|المنتج غير موجود" });
 
             // 1. Kind is immutable — reject any attempt to change it
             if (dto.Kind.HasValue && dto.Kind.Value != product.Kind)
-                return BadRequest(new { message = "Product kind cannot be changed. Delete and recreate if needed." });
+                return BadRequest(new { message = "Product kind cannot be changed. Delete and recreate if needed.|لا يمكن تغيير نوع المنتج. احذفه وأعد إنشاءه إذا لزم الأمر." });
 
             // 2. Kind-based forbidden-field checks — before any mutation
             if (product.Kind == ProductKinds.Sellable)
             {
                 if (dto.ProtocolId.HasValue)
-                    return BadRequest(new { message = "Protocol is only valid for storage products" });
+                    return BadRequest(new { message = "Protocol is only valid for storage products|البروتوكول صالح فقط لمنتجات التخزين" });
                 if (dto.ImpurityMaterialId.HasValue)
-                    return BadRequest(new { message = "Impurity material is only valid for storage products" });
+                    return BadRequest(new { message = "Impurity material is only valid for storage products|مادة الشوائب صالحة فقط لمنتجات التخزين" });
                 if (dto.SedimentaryMaterialId.HasValue)
-                    return BadRequest(new { message = "Sedimentary material is only valid for storage products" });
+                    return BadRequest(new { message = "Sedimentary material is only valid for storage products|مادة الرواسب صالحة فقط لمنتجات التخزين" });
                 if (!string.IsNullOrWhiteSpace(dto.LotCode))
-                    return BadRequest(new { message = "Lot code is only valid for storage products" });
+                    return BadRequest(new { message = "Lot code is only valid for storage products|رمز التشغيلة صالح فقط لمنتجات التخزين" });
             }
             else // Storage
             {
                 if (dto.Weight.HasValue)
-                    return BadRequest(new { message = "Weight is only valid for sellable products" });
+                    return BadRequest(new { message = "Weight is only valid for sellable products|الوزن صالح فقط للمنتجات القابلة للبيع" });
                 if (dto.SourceProductId.HasValue)
-                    return BadRequest(new { message = "Source product is only valid for sellable products" });
+                    return BadRequest(new { message = "Source product is only valid for sellable products|المنتج المصدر صالح فقط للمنتجات القابلة للبيع" });
             }
 
             // 3. Referenced-entity existence checks — before any mutation
@@ -182,7 +182,7 @@ namespace neotonic.Controllers
             {
                 var category = await _context.Categories.FindAsync(dto.CategoryId.Value);
                 if (category is null || !category.IsActive)
-                    return BadRequest(new { message = "Category does not exist or is inactive" });
+                    return BadRequest(new { message = "Category does not exist or is inactive|الفئة غير موجود أو غير نشط" });
             }
 
             if (dto.ProtocolId.HasValue)
@@ -191,9 +191,9 @@ namespace neotonic.Controllers
                     .Include(p => p.StepType)
                     .FirstOrDefaultAsync(p => p.Id == dto.ProtocolId.Value);
                 if (protocol is null || !protocol.IsActive)
-                    return BadRequest(new { message = "Protocol does not exist or is inactive" });
+                    return BadRequest(new { message = "Protocol does not exist or is inactive|البروتوكول غير موجود أو غير نشط" });
                 if (!ManufacturingStepType.Matches(protocol.StepType))
-                    return BadRequest(new { message = "Protocol is not a manufacturing protocol" });
+                    return BadRequest(new { message = "Protocol is not a manufacturing protocol|البروتوكول ليس بروتوكول تصنيع" });
             }
 
             if (dto.ImpurityMaterialId.HasValue)
@@ -201,7 +201,7 @@ namespace neotonic.Controllers
                 var impurity = await _context.Materials
                     .FirstOrDefaultAsync(m => m.Id == dto.ImpurityMaterialId.Value && m.IsActive);
                 if (impurity is null)
-                    return BadRequest(new { message = "Impurity material does not exist or is inactive" });
+                    return BadRequest(new { message = "Impurity material does not exist or is inactive|مادة الشوائب غير موجودة أو غير نشطة" });
             }
 
             if (dto.SedimentaryMaterialId.HasValue)
@@ -209,22 +209,22 @@ namespace neotonic.Controllers
                 var sedimentary = await _context.Materials
                     .FirstOrDefaultAsync(m => m.Id == dto.SedimentaryMaterialId.Value && m.IsActive);
                 if (sedimentary is null)
-                    return BadRequest(new { message = "Sedimentary material does not exist or is inactive" });
+                    return BadRequest(new { message = "Sedimentary material does not exist or is inactive|مادة الرواسب غير موجودة أو غير نشطة" });
             }
 
             if (dto.Weight.HasValue && dto.Weight.Value <= 0)
-                return BadRequest(new { message = "Weight must be greater than zero" });
+                return BadRequest(new { message = "Weight must be greater than zero|يجب أن يكون الوزن أكبر من صفر" });
 
             if (dto.SourceProductId.HasValue)
             {
                 var source = await _context.Products
                     .FirstOrDefaultAsync(p => p.Id == dto.SourceProductId.Value && p.IsActive);
                 if (source is null)
-                    return BadRequest(new { message = "Source product does not exist or is inactive" });
+                    return BadRequest(new { message = "Source product does not exist or is inactive|المنتج المصدر غير موجود أو غير نشط" });
                 if (source.Kind != ProductKinds.Storage)
-                    return BadRequest(new { message = "Source product must be a Storage product" });
+                    return BadRequest(new { message = "Source product must be a Storage product|يجب أن يكون المنتج المصدر منتج تخزين" });
                 if (source.Id == product.Id)
-                    return BadRequest(new { message = "Source product cannot be the product itself" });
+                    return BadRequest(new { message = "Source product cannot be the product itself|لا يمكن أن يكون المنتج المصدر هو المنتج نفسه" });
             }
 
             // 4. All validations passed — apply mutations
@@ -280,7 +280,7 @@ namespace neotonic.Controllers
                     sqlEx.Message.Contains("ix_products_name_ar") ? "Arabic name" :
                     "value";
 
-                return Conflict(new { message = $"A product with this {field} already exists" });
+                return Conflict(new { message = $"A product with this {field} already exists|المنتج بهذا هذا الحقل موجود بالفعل" });
             }
 
             await _auditLogService.LogAsync(
@@ -376,7 +376,7 @@ namespace neotonic.Controllers
             var product = await _context.Products.FindAsync(id);
             if (product is null)
             {
-                return NotFound(new { message = "Product not found" });
+                return NotFound(new { message = "Product not found|المنتج غير موجود" });
             }
 
             _context.Products.Remove(product);
@@ -397,7 +397,7 @@ namespace neotonic.Controllers
                 $"Deleted product '{product.NameEn}' / '{product.NameAr}' (Id: {product.Id}, Number: {product.ProductNumber})",
                 HttpContext.Connection.RemoteIpAddress?.ToString());
 
-            return Ok(new { message = "Product deleted successfully" });
+            return Ok(new { message = "Product deleted successfully|تم حذف المنتج بنجاح" });
         }
         [Authorize(Roles = "Admin")]
         [HttpPut("status/{id}")]
@@ -406,7 +406,7 @@ namespace neotonic.Controllers
             var product = await _context.Products.FindAsync(id);
             if (product is null)
             {
-                return NotFound(new { message = "Product not found" });
+                return NotFound(new { message = "Product not found|المنتج غير موجود" });
             }
 
             product.IsActive = dto.IsActive;
@@ -418,7 +418,7 @@ namespace neotonic.Controllers
                 $"{(dto.IsActive ? "Activated" : "Deactivated")} product '{product.NameEn}' / '{product.NameAr}' (Id: {product.Id})",
                 HttpContext.Connection.RemoteIpAddress?.ToString());
 
-            return Ok(new { message = $"Product {(dto.IsActive ? "activated" : "deactivated")} successfully" });
+            return Ok(new { message = $"Product {(dto.IsActive ? "activated" : "deactivated")} successfully|المنتج {(dto.IsActive ? "تم تفعيله" : "تم تعطيله")} بنجاح" });
         }
         private async Task<ProductResponseDto> ToResponseDto(Product product)
         {

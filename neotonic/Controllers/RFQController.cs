@@ -1,4 +1,4 @@
-﻿using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
@@ -36,12 +36,12 @@ namespace neotonic.Controllers
             {
                 var plan = await _context.AnnualPlans.FindAsync(dto.AnnualPlanID.Value);
                 if (plan is null || !plan.IsActive)
-                    return BadRequest(new { message = "Annual plan does not exist or is inactive" });
+                    return BadRequest(new { message = "Annual plan does not exist or is inactive|الخطة السنوية غير موجود أو غير نشط" });
             }
 
             var material = await _context.Materials.FindAsync(dto.MaterialId);
             if (material is null || !material.IsActive)
-                return BadRequest(new { message = "Material does not exist or is inactive" });
+                return BadRequest(new { message = "Material does not exist or is inactive|المادة غير موجود أو غير نشط" });
 
             var rfq = new RFQ
             {
@@ -66,7 +66,7 @@ namespace neotonic.Controllers
             }
             catch (DbUpdateException ex) when (ex.InnerException is SqlException sqlEx && sqlEx.Number is 2601 or 2627)
             {
-                return Conflict(new { message = "An RFQ with this number already exists" });
+                return Conflict(new { message = "An RFQ with this number already exists|طلب عرض سعر بهذا الرقم موجود بالفعل" });
             }
 
             await _auditLogService.LogAsync(
@@ -82,7 +82,7 @@ namespace neotonic.Controllers
         public async Task<IActionResult> Update(int id, UpdateRFQDto dto)
         {
             var rfq = await _context.RFQs.FindAsync(id);
-            if (rfq is null) return NotFound(new { message = "RFQ not found" });
+            if (rfq is null) return NotFound(new { message = "RFQ not found|طلب عرض السعر غير موجود" });
 
             if (!string.IsNullOrWhiteSpace(dto.Number)) rfq.Number = dto.Number.Trim();
 
@@ -90,7 +90,7 @@ namespace neotonic.Controllers
             {
                 var plan = await _context.AnnualPlans.FindAsync(dto.AnnualPlanID.Value);
                 if (plan is null || !plan.IsActive)
-                    return BadRequest(new { message = "Annual plan does not exist or is inactive" });
+                    return BadRequest(new { message = "Annual plan does not exist or is inactive|الخطة السنوية غير موجود أو غير نشط" });
                 rfq.AnnualPlanID = plan.Id;
             }
 
@@ -100,7 +100,7 @@ namespace neotonic.Controllers
             {
                 var material = await _context.Materials.FindAsync(dto.MaterialId.Value);
                 if (material is null || !material.IsActive)
-                    return BadRequest(new { message = "Material does not exist or is inactive" });
+                    return BadRequest(new { message = "Material does not exist or is inactive|المادة غير موجود أو غير نشط" });
                 rfq.MaterialId = material.Id;
             }
 
@@ -111,7 +111,7 @@ namespace neotonic.Controllers
             try { await _context.SaveChangesAsync(); }
             catch (DbUpdateException ex) when (ex.InnerException is SqlException sqlEx && sqlEx.Number is 2601 or 2627)
             {
-                return Conflict(new { message = "An RFQ with this number already exists" });
+                return Conflict(new { message = "An RFQ with this number already exists|طلب عرض سعر بهذا الرقم موجود بالفعل" });
             }
 
             await _auditLogService.LogAsync(
@@ -191,7 +191,7 @@ namespace neotonic.Controllers
         public async Task<IActionResult> GetOne(int id)
         {
             var exists = await _context.RFQs.AnyAsync(r => r.Id == id);
-            if (!exists) return NotFound(new { message = "RFQ not found" });
+            if (!exists) return NotFound(new { message = "RFQ not found|طلب عرض السعر غير موجود" });
             return Ok(await ToResponseDto(id));
         }
 
@@ -200,7 +200,7 @@ namespace neotonic.Controllers
         public async Task<IActionResult> ChangeStatus(int id, ChangeStatusDto dto)
         {
             var rfq = await _context.RFQs.FindAsync(id);
-            if (rfq is null) return NotFound(new { message = "RFQ not found" });
+            if (rfq is null) return NotFound(new { message = "RFQ not found|طلب عرض السعر غير موجود" });
 
             rfq.IsActive = dto.IsActive;
             await _context.SaveChangesAsync();
@@ -210,7 +210,7 @@ namespace neotonic.Controllers
                 $"{(dto.IsActive ? "Activated" : "Deactivated")} RFQ '{rfq.Number}' (Id: {rfq.Id})",
                 HttpContext.Connection.RemoteIpAddress?.ToString());
 
-            return Ok(new { message = $"RFQ {(dto.IsActive ? "activated" : "deactivated")} successfully" });
+            return Ok(new { message = $"RFQ {(dto.IsActive ? "activated" : "deactivated")} successfully|طلب عرض السعر {(dto.IsActive ? "تم تفعيله" : "تم تعطيله")} بنجاح" });
         }
 
         [Authorize(Roles = "Admin")]
@@ -218,7 +218,7 @@ namespace neotonic.Controllers
         public async Task<IActionResult> Delete(int id)
         {
             var rfq = await _context.RFQs.FindAsync(id);
-            if (rfq is null) return NotFound(new { message = "RFQ not found" });
+            if (rfq is null) return NotFound(new { message = "RFQ not found|طلب عرض السعر غير موجود" });
 
             _context.RFQs.Remove(rfq);
 
@@ -234,7 +234,7 @@ namespace neotonic.Controllers
                 $"Deleted RFQ '{rfq.Number}' (Id: {rfq.Id})",
                 HttpContext.Connection.RemoteIpAddress?.ToString());
 
-            return Ok(new { message = "RFQ deleted successfully" });
+            return Ok(new { message = "RFQ deleted successfully|تم حذف طلب عرض السعر بنجاح" });
         }
         [HttpGet("{id}/contractreviews")]
         public async Task<IActionResult> GetContractReviews(int id, [FromQuery] int page = 1, [FromQuery] int pageSize = 20)
@@ -243,7 +243,7 @@ namespace neotonic.Controllers
             if (pageSize < 1 || pageSize > 100) pageSize = 20;
 
             var exists = await _context.RFQs.AnyAsync(r => r.Id == id);
-            if (!exists) return NotFound(new { message = "RFQ not found" });
+            if (!exists) return NotFound(new { message = "RFQ not found|طلب عرض السعر غير موجود" });
 
             var query = _context.ContractReviews
                 .Where(c => c.RFQId == id)
@@ -310,7 +310,7 @@ namespace neotonic.Controllers
             if (pageSize < 1 || pageSize > 100) pageSize = 20;
 
             var exists = await _context.RFQs.AnyAsync(r => r.Id == id);
-            if (!exists) return NotFound(new { message = "RFQ not found" });
+            if (!exists) return NotFound(new { message = "RFQ not found|طلب عرض السعر غير موجود" });
 
             var query = _context.PurchaseOrders
                 .Where(p => p.ContractReview.RFQId == id)

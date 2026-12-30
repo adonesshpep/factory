@@ -563,6 +563,7 @@ public class AppDbContext : IdentityDbContext<AppUser>
     public DbSet<QuarantineOrderLine> QuarantineOrderLines { get; set; }
     public DbSet<FillingCertificate> FillingCertificates { get; set; }
     public DbSet<FillingOrderPackagingMaterial> FillingOrderPackagingMaterials { get; set; }
+    public DbSet<CustomerReturnOrder> CustomerReturnOrders { get; set; }
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         base.OnModelCreating(modelBuilder);
@@ -720,6 +721,7 @@ public class AppDbContext : IdentityDbContext<AppUser>
                     "sample_type <> 4 OR (ManufacturingOrderId IS NOT NULL AND UomId IS NULL AND ContractReviewId IS NULL)");
                 t.HasCheckConstraint("ck_samples_link_sedimentary",
                     "sample_type <> 5 OR (ManufacturingOrderId IS NOT NULL AND UomId IS NULL AND ContractReviewId IS NULL)");
+
             });
             entity.HasOne(s => s.ContractReview).WithMany()
                   .HasForeignKey(s => s.ContractReviewId).OnDelete(DeleteBehavior.Restrict);
@@ -863,6 +865,7 @@ public class AppDbContext : IdentityDbContext<AppUser>
         // ============================================================
 
         modelBuilder.HasSequence<long>("uom_material_seq").StartsAt(1).IncrementsBy(1);
+        modelBuilder.HasSequence<long>("customer_return_order_number_seq").StartsAt(1).IncrementsBy(1);
         modelBuilder.HasSequence<long>("uom_product_seq").StartsAt(1).IncrementsBy(1);
 
         modelBuilder.Entity<UOM>(entity =>
@@ -1450,6 +1453,24 @@ public class AppDbContext : IdentityDbContext<AppUser>
                   .HasForeignKey(p => p.FillingOrderId).OnDelete(DeleteBehavior.Cascade);
             entity.HasOne(p => p.Material).WithMany()
                   .HasForeignKey(p => p.MaterialId).OnDelete(DeleteBehavior.Restrict);
+        });
+        modelBuilder.Entity<CustomerReturnOrder>(entity =>
+        {
+            entity.Property(o => o.Number)
+                  .HasDefaultValueSql("NEXT VALUE FOR customer_return_order_number_seq")
+                  .Metadata.SetAfterSaveBehavior(PropertySaveBehavior.Ignore);
+
+            entity.HasOne(o => o.MemoOut).WithMany()
+                  .HasForeignKey(o => o.MemoOutId).OnDelete(DeleteBehavior.Restrict);
+
+            entity.HasOne(o => o.TransferOrder).WithOne()
+                  .HasForeignKey<CustomerReturnOrder>(o => o.TransferOrderId)
+                  .OnDelete(DeleteBehavior.Cascade);
+
+            entity.HasIndex(o => o.TransferOrderId)
+                  .IsUnique()
+                  .HasFilter("[TransferOrderId] IS NOT NULL")
+                  .HasDatabaseName("ix_customer_return_orders_transfer_order");
         });
     }
 

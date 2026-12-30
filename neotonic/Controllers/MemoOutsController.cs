@@ -1,4 +1,4 @@
-﻿using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
@@ -40,41 +40,41 @@ namespace neotonic.Controllers
             var inv = await _context.Inventories
                 .FirstOrDefaultAsync(i => i.Id == dto.InventoryId && i.IsActive);
             if (inv is null)
-                return BadRequest(new { message = "Inventory does not exist or is inactive" });
+                return BadRequest(new { message = "Inventory does not exist or is inactive|المخزون غير موجود أو غير نشط" });
 
             var acceptedLoc = await _context.Locations
                 .FirstOrDefaultAsync(l => l.InventoryId == inv.Id && l.Zone == InventoryZones.Accepted && l.IsActive);
             if (acceptedLoc is null)
-                return BadRequest(new { message = "Inventory has no accepted zone" });
+                return BadRequest(new { message = "Inventory has no accepted zone|المخزون لا يحتوي على منطقة مقبول" });
 
             var soldLoc = await _context.Locations
                 .FirstOrDefaultAsync(l => l.Id == LocationIds.Sold && l.IsActive);
             if (soldLoc is null)
-                return BadRequest(new { message = "Sold location is not seeded" });
+                return BadRequest(new { message = "Sold location is not seeded|موقع المباع غير مُهيأ" });
 
             var uomIds = dto.Lines.Select(l => l.UomId).ToList();
             if (uomIds.Distinct().Count() != uomIds.Count)
-                return BadRequest(new { message = "Duplicate UOM in lines" });
+                return BadRequest(new { message = "Duplicate UOM in lines|وحدة قياس مكررة في السطور" });
 
             var boxes = await _context.UOMs.Where(u => uomIds.Contains(u.Id)).ToListAsync();
             if (boxes.Count != uomIds.Count)
-                return BadRequest(new { message = "One or more UOMs do not exist" });
+                return BadRequest(new { message = "One or more UOMs do not exist|وحدة قياس واحدة أو أكثر غير موجودة" });
 
             foreach (var line in dto.Lines)
             {
                 var box = boxes.First(b => b.Id == line.UomId);
                 if (box.LocationId != acceptedLoc.Id)
-                    return BadRequest(new { message = $"Box {box.Barcode} is not in {inv.NameEn}'s accepted zone" });
+                    return BadRequest(new { message = $"Box {box.Barcode} is not in {inv.NameEn}'s accepted zone|الصندوق {box.Barcode} ليس في منطقة المقبول الخاصة بـ {inv.NameEn}" });
                 if (box.Quantity <= 0)
-                    return BadRequest(new { message = $"Box {box.Barcode} has zero quantity" });
+                    return BadRequest(new { message = $"Box {box.Barcode} has zero quantity|الصندوق {box.Barcode} كميته صفر" });
                 if (line.Quantity > box.Quantity)
-                    return BadRequest(new { message = $"Line quantity exceeds box quantity for {box.Barcode}" });
+                    return BadRequest(new { message = $"Line quantity exceeds box quantity for {box.Barcode}|كمية السطر تتجاوز كمية الصندوق {box.Barcode}" });
             }
 
             // Homogeneity
             var kinds = boxes.Select(b => b.Kind).Distinct().ToList();
             if (kinds.Count > 1)
-                return BadRequest(new { message = "All boxes must be the same kind (material or product)" });
+                return BadRequest(new { message = "All boxes must be the same kind (material or product)|يجب أن تكون جميع الصناديق من نفس النوع (مادة أو منتج)" });
             var kind = kinds[0];
             int? materialId = null;
             int? productId = null;
@@ -82,14 +82,14 @@ namespace neotonic.Controllers
             {
                 var mids = boxes.Select(b => b.MaterialId).Distinct().ToList();
                 if (mids.Count != 1 || mids[0] is null)
-                    return BadRequest(new { message = "All boxes must be of the same material" });
+                    return BadRequest(new { message = "All boxes must be of the same material|يجب أن تكون جميع الصناديق من نفس المادة" });
                 materialId = mids[0];
             }
             else
             {
                 var pids = boxes.Select(b => b.ProductId).Distinct().ToList();
                 if (pids.Count != 1 || pids[0] is null)
-                    return BadRequest(new { message = "All boxes must be of the same product" });
+                    return BadRequest(new { message = "All boxes must be of the same product|يجب أن تكون جميع الصناديق من نفس المنتج" });
                 productId = pids[0];
             }
 
@@ -135,7 +135,7 @@ namespace neotonic.Controllers
             catch (DbUpdateException ex) when (ex.InnerException is SqlException sqlEx && sqlEx.Number is 2601 or 2627)
             {
                 await tx.RollbackAsync();
-                return Conflict(new { message = "A memo out with this number already exists" });
+                return Conflict(new { message = "A memo out with this number already exists|مذكرة إخراج بهذا الرقم موجودة بالفعل" });
             }
             catch (InvalidOperationException ex)
             {
@@ -154,11 +154,11 @@ namespace neotonic.Controllers
             var order = await _context.MemoOuts
                 .Include(o => o.TransferOrder)
                 .FirstOrDefaultAsync(o => o.Id == id);
-            if (order is null) return NotFound(new { message = "Memo out not found" });
+            if (order is null) return NotFound(new { message = "Memo out not found|مذكرة الإخراج غير موجود" });
             if (order.Status != MemoOutStatuses.New)
-                return Conflict(new { message = "Only New memo outs can be marked as Done" });
+                return Conflict(new { message = "Only New memo outs can be marked as Done|يمكن تعليم مذكرات الإخراج الجديدة كمكتملة فقط" });
             if (order.TransferOrderId is null)
-                return Conflict(new { message = "Memo out has no transfer order" });
+                return Conflict(new { message = "Memo out has no transfer order|مذكرة الإخراج لا تحتوي على أمر تحويل" });
 
             await using var tx = await _context.Database.BeginTransactionAsync();
             try
@@ -191,11 +191,11 @@ namespace neotonic.Controllers
             var order = await _context.MemoOuts
                 .Include(o => o.TransferOrder).ThenInclude(t => t!.Lines)
                 .FirstOrDefaultAsync(o => o.Id == id);
-            if (order is null) return NotFound(new { message = "Memo out not found" });
+            if (order is null) return NotFound(new { message = "Memo out not found|مذكرة الإخراج غير موجود" });
             if (order.Status != MemoOutStatuses.Done)
-                return Conflict(new { message = "Only Done memo outs can be executed" });
+                return Conflict(new { message = "Only Done memo outs can be executed|يمكن تنفيذ مذكرات الإخراج المكتملة فقط" });
             if (order.TransferOrderId is null || order.TransferOrder is null)
-                return Conflict(new { message = "Memo out has no transfer order" });
+                return Conflict(new { message = "Memo out has no transfer order|مذكرة الإخراج لا تحتوي على أمر تحويل" });
 
             var scanned = dto.ScannedUomIds.Distinct().ToList();
             var lineUoms = order.TransferOrder.Lines.Select(l => l.UomId).ToList();
@@ -204,7 +204,7 @@ namespace neotonic.Controllers
             if (missing.Count > 0 || extra.Count > 0)
                 return BadRequest(new
                 {
-                    message = "Scanned UOMs do not match the memo out's UOMs exactly",
+                    message = "Scanned UOMs do not match the memo out's UOMs exactly|وحدات القياس الممسوحة لا تطابق وحدات قياس مذكرة الإخراج تماماً",
                     missing = missing,
                     extra = extra
                 });
@@ -240,11 +240,11 @@ namespace neotonic.Controllers
             var order = await _context.MemoOuts
                 .Include(o => o.TransferOrder).ThenInclude(t => t!.Lines)
                 .FirstOrDefaultAsync(o => o.Id == id);
-            if (order is null) return NotFound(new { message = "Memo out not found" });
+            if (order is null) return NotFound(new { message = "Memo out not found|مذكرة الإخراج غير موجود" });
             if (order.Status != MemoOutStatuses.New)
-                return Conflict(new { message = "Only New memo outs can be edited" });
+                return Conflict(new { message = "Only New memo outs can be edited|يمكن تعديل مذكرات الإخراج الجديدة فقط" });
             if (order.TransferOrder is null || order.TransferOrderId is null)
-                return Conflict(new { message = "Memo out has no transfer order" });
+                return Conflict(new { message = "Memo out has no transfer order|مذكرة الإخراج لا تحتوي على أمر تحويل" });
 
             if (dto.OrderDate.HasValue) order.OrderDate = dto.OrderDate.Value;
             if (dto.Notes != null)
@@ -254,11 +254,11 @@ namespace neotonic.Controllers
             {
                 var uomIds = dto.Lines.Select(l => l.UomId).ToList();
                 if (uomIds.Distinct().Count() != uomIds.Count)
-                    return BadRequest(new { message = "Duplicate UOM in lines" });
+                    return BadRequest(new { message = "Duplicate UOM in lines|وحدة قياس مكررة في السطور" });
 
                 var boxes = await _context.UOMs.Where(u => uomIds.Contains(u.Id)).ToListAsync();
                 if (boxes.Count != uomIds.Count)
-                    return BadRequest(new { message = "One or more UOMs do not exist" });
+                    return BadRequest(new { message = "One or more UOMs do not exist|وحدة قياس واحدة أو أكثر غير موجودة" });
 
                 var fromLocationId = order.TransferOrder.FromLocationId;
 
@@ -266,29 +266,29 @@ namespace neotonic.Controllers
                 {
                     var box = boxes.First(b => b.Id == line.UomId);
                     if (box.LocationId != fromLocationId)
-                        return BadRequest(new { message = $"Box {box.Barcode} is not in the source zone" });
+                        return BadRequest(new { message = $"Box {box.Barcode} is not in the source zone|الصندوق {box.Barcode} ليس في منطقة المصدر" });
                     if (box.Quantity <= 0)
-                        return BadRequest(new { message = $"Box {box.Barcode} has zero quantity" });
+                        return BadRequest(new { message = $"Box {box.Barcode} has zero quantity|الصندوق {box.Barcode} كميته صفر" });
                     if (line.Quantity > box.Quantity)
-                        return BadRequest(new { message = $"Line quantity exceeds box quantity for {box.Barcode}" });
+                        return BadRequest(new { message = $"Line quantity exceeds box quantity for {box.Barcode}|كمية السطر تتجاوز كمية الصندوق {box.Barcode}" });
                 }
 
                 var kinds = boxes.Select(b => b.Kind).Distinct().ToList();
                 if (kinds.Count > 1)
-                    return BadRequest(new { message = "All boxes must be the same kind" });
+                    return BadRequest(new { message = "All boxes must be the same kind|يجب أن تكون جميع الصناديق من نفس النوع" });
                 if (kinds[0] != order.Kind)
-                    return BadRequest(new { message = "New lines must be of the same kind as the memo out" });
+                    return BadRequest(new { message = "New lines must be of the same kind as the memo out|يجب أن تكون السطور الجديدة من نفس نوع مذكرة الإخراج" });
                 if (order.Kind == UOMKinds.Material)
                 {
                     var mids = boxes.Select(b => b.MaterialId).Distinct().ToList();
                     if (mids.Count != 1 || mids[0] != order.MaterialId)
-                        return BadRequest(new { message = "New lines must be of the same material" });
+                        return BadRequest(new { message = "New lines must be of the same material|يجب أن تكون السطور الجديدة من نفس المادة" });
                 }
                 else
                 {
                     var pids = boxes.Select(b => b.ProductId).Distinct().ToList();
                     if (pids.Count != 1 || pids[0] != order.ProductId)
-                        return BadRequest(new { message = "New lines must be of the same product" });
+                        return BadRequest(new { message = "New lines must be of the same product|يجب أن تكون السطور الجديدة من نفس المنتج" });
                 }
 
                 await _transfer.SetLinesAsync(order.TransferOrderId.Value,
@@ -353,7 +353,7 @@ namespace neotonic.Controllers
         public async Task<IActionResult> GetOne(int id)
         {
             var exists = await _context.MemoOuts.AnyAsync(o => o.Id == id);
-            if (!exists) return NotFound(new { message = "Memo out not found" });
+            if (!exists) return NotFound(new { message = "Memo out not found|مذكرة الإخراج غير موجود" });
             return Ok(await ToResponseDto(id));
         }
 
@@ -362,7 +362,7 @@ namespace neotonic.Controllers
         public async Task<IActionResult> ChangeStatus(int id, DTOs.ChangeStatusDto dto)
         {
             var order = await _context.MemoOuts.FindAsync(id);
-            if (order is null) return NotFound(new { message = "Memo out not found" });
+            if (order is null) return NotFound(new { message = "Memo out not found|مذكرة الإخراج غير موجود" });
 
             order.IsActive = dto.IsActive;
             await _context.SaveChangesAsync();
@@ -371,7 +371,7 @@ namespace neotonic.Controllers
                 $"{(dto.IsActive ? "Activated" : "Deactivated")} memo out '{order.Number}' (Id: {order.Id})",
                 HttpContext.Connection.RemoteIpAddress?.ToString());
 
-            return Ok(new { message = $"Memo out {(dto.IsActive ? "activated" : "deactivated")} successfully" });
+            return Ok(new { message = $"Memo out {(dto.IsActive ? "activated" : "deactivated")} successfully|مذكرة الإخراج {(dto.IsActive ? "تم تفعيله" : "تم تعطيله")} بنجاح" });
         }
 
         [Authorize(Roles = "Admin")]
@@ -381,12 +381,12 @@ namespace neotonic.Controllers
             var order = await _context.MemoOuts
                 .Include(o => o.TransferOrder)
                 .FirstOrDefaultAsync(o => o.Id == id);
-            if (order is null) return NotFound(new { message = "Memo out not found" });
+            if (order is null) return NotFound(new { message = "Memo out not found|مذكرة الإخراج غير موجود" });
             if (order.Status != MemoOutStatuses.New)
-                return Conflict(new { message = "Only New memo outs can be deleted" });
+                return Conflict(new { message = "Only New memo outs can be deleted|يمكن حذف مذكرات الإخراج الجديدة فقط" });
             if (order.TransferOrder is not null
                 && order.TransferOrder.Status is not (TransferOrderStatuses.New or TransferOrderStatuses.Cancelled))
-                return Conflict(new { message = "Cannot delete: transfer order is already Done or Executed" });
+                return Conflict(new { message = "Cannot delete: transfer order is already Done or Executed|لا يمكن الحذف: أمر التحويل تم بالفعل أو نُفّذ" });
 
             await using var tx = await _context.Database.BeginTransactionAsync();
             try
@@ -402,7 +402,7 @@ namespace neotonic.Controllers
                     $"Deleted memo out '{order.Number}' (Id: {order.Id})",
                     HttpContext.Connection.RemoteIpAddress?.ToString());
 
-                return Ok(new { message = "Memo out deleted successfully" });
+                return Ok(new { message = "Memo out deleted successfully|تم حذف مذكرة الإخراج بنجاح" });
             }
             catch (DbUpdateException)
             {

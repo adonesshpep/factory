@@ -1,4 +1,4 @@
-﻿using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.AspNetCore.Identity;
@@ -43,7 +43,7 @@ namespace neotonic.Controllers
     "LoginRejected",
     $"Deactivated user {user.UserName} attempted to log in",
     HttpContext.Connection.RemoteIpAddress?.ToString());
-                return Unauthorized(new { message = "This account has been deactivated" });
+                return Unauthorized(new { message = "This account has been deactivated|تم تعطيل هذا الحساب" });
             }
 
             var token = await GenerateJwtToken(user);
@@ -80,11 +80,11 @@ namespace neotonic.Controllers
             // Confirm the role actually exists before trying to assign it
             var roleExists = await _roleManager.RoleExistsAsync(dto.Role);
             if (!roleExists)
-                return BadRequest(new { message = $"Role '{dto.Role}' does not exist" });
+                return BadRequest(new { message = $"Role '{dto.Role}' does not exist|الدور '{dto.Role}' غير موجود" });
 
             var user = await _userManager.FindByIdAsync(dto.UserId);
             if (user is null)
-                return NotFound(new { message = "User not found" });
+                return NotFound(new { message = "User not found|المستخدم غير موجود" });
 
             // Optional: remove existing roles first if you want a single-role-per-user model
             // var currentRoles = await _userManager.GetRolesAsync(user);
@@ -100,7 +100,7 @@ namespace neotonic.Controllers
     $"Add role '{dto.Role}' to user {user.Email}",
     HttpContext.Connection.RemoteIpAddress?.ToString());
 
-            return Ok(new { message = $"Role '{dto.Role}' assigned to user {user.Email}" });
+            return Ok(new { message = $"Role '{dto.Role}' assigned to user {user.Email}|تم تعيين الدور '{dto.Role}' للمستخدم {user.Email}" });
         }
         [Authorize(Policy = "ActiveUser")]
         [Authorize(Roles = "Admin")]
@@ -110,20 +110,20 @@ namespace neotonic.Controllers
             var user = await _userManager.FindByIdAsync(dto.UserId);
             if (user is null)
             {
-                return NotFound(new { message = "User Not Found" });
+                return NotFound(new { message = "User Not Found|المستخدم غير موجود" });
             }
             var currentRoles = await _userManager.GetRolesAsync(user);
             if (!currentRoles.Any())
             {
-                return BadRequest(new { message="The Current User Does Not Have Any Roles"});
+                return BadRequest(new { message="The Current User Does Not Have Any Roles|المستخدم الحالي لا يملك أي أدوار"});
             }
             if (!currentRoles.Contains(dto.Role))
             {
-                return NotFound(new { message = "The Role You Asked To Be Removed Is Not Found In The User Roles" });
+                return NotFound(new { message = "The Role You Asked To Be Removed Is Not Found In The User Roles|الدور الذي طلبت إزالته غير موجود في أدوار المستخدم" });
             }
             if (dto.Role.Contains("Admin") || dto.Role.Contains("admin"))
             {
-                return Unauthorized(new { message = "you cannot remove the admin role from another admin" });
+                return Unauthorized(new { message = "you cannot remove the admin role from another admin|لا يمكنك إزالة دور المسؤول من مسؤول آخر" });
             }
             var result=await _userManager.RemoveFromRoleAsync(user, dto.Role);
             if (!result.Succeeded)
@@ -135,7 +135,7 @@ namespace neotonic.Controllers
                 "RemoveRole",
                 $"Removed role '{dto.Role}' from user {user.Email}",
                 HttpContext.Connection.RemoteIpAddress?.ToString());
-            return Ok(new { message = "Roles Was Removed" });
+            return Ok(new { message = "Roles Was Removed|تمت إزالة الأدوار" });
         }
         private async Task<string> GenerateJwtToken(AppUser user)
         {

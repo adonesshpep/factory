@@ -1,4 +1,4 @@
-﻿using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
@@ -34,7 +34,7 @@ namespace neotonic.Controllers
         {
             var department = await _context.Departments.FindAsync(dto.DepartmentId);
             if (department is null || !department.IsActive)
-                return BadRequest(new { message = "Department does not exist or is inactive" });
+                return BadRequest(new { message = "Department does not exist or is inactive|القسم غير موجود أو غير نشط" });
 
             var order = new TechnicalWorkOrder
             {
@@ -57,7 +57,7 @@ namespace neotonic.Controllers
             }
             catch (DbUpdateException ex) when (ex.InnerException is SqlException sqlEx && sqlEx.Number is 2601 or 2627)
             {
-                return Conflict(new { message = "A technical work order with this number already exists" });
+                return Conflict(new { message = "A technical work order with this number already exists|أمر شغل فني بهذا الرقم موجود بالفعل" });
             }
 
             await _audit.LogAsync(User, "CreateTechnicalWorkOrder",
@@ -74,9 +74,9 @@ namespace neotonic.Controllers
         public async Task<IActionResult> Update(int id, UpdateTechnicalWorkOrderDto dto)
         {
             var order = await _context.TechnicalWorkOrders.FindAsync(id);
-            if (order is null) return NotFound(new { message = "Technical work order not found" });
+            if (order is null) return NotFound(new { message = "Technical work order not found|أمر الشغل الفني غير موجود" });
             if (order.Status != TechnicalWorkOrderStatuses.New)
-                return Conflict(new { message = "Cannot edit a work order after it has been received" });
+                return Conflict(new { message = "Cannot edit a work order after it has been received|لا يمكن تعديل أمر العمل بعد استلامه" });
 
             if (dto.OrderDate.HasValue) order.OrderDate = dto.OrderDate.Value;
 
@@ -84,7 +84,7 @@ namespace neotonic.Controllers
             {
                 var dept = await _context.Departments.FindAsync(dto.DepartmentId.Value);
                 if (dept is null || !dept.IsActive)
-                    return BadRequest(new { message = "Department does not exist or is inactive" });
+                    return BadRequest(new { message = "Department does not exist or is inactive|القسم غير موجود أو غير نشط" });
                 order.DepartmentId = dept.Id;
             }
             if (dto.Number.HasValue && dto.Number.Value != order.Number)
@@ -92,7 +92,7 @@ namespace neotonic.Controllers
                 var numberTaken = await _context.TechnicalWorkOrders
                     .AnyAsync(o => o.Number == dto.Number.Value && o.Id != order.Id);
                 if (numberTaken)
-                    return Conflict(new { message = "A technical work order with this number already exists" });
+                    return Conflict(new { message = "A technical work order with this number already exists|أمر شغل فني بهذا الرقم موجود بالفعل" });
 
                 order.Number = dto.Number.Value;
             }
@@ -117,9 +117,9 @@ namespace neotonic.Controllers
         public async Task<IActionResult> Receive(int id, ReceiveTechnicalWorkOrderDto dto)
         {
             var order = await _context.TechnicalWorkOrders.FindAsync(id);
-            if (order is null) return NotFound(new { message = "Technical work order not found" });
+            if (order is null) return NotFound(new { message = "Technical work order not found|أمر الشغل الفني غير موجود" });
             if (order.Status != TechnicalWorkOrderStatuses.New)
-                return Conflict(new { message = "This work order has already been received" });
+                return Conflict(new { message = "This work order has already been received|تم استلام أمر العمل هذا بالفعل" });
 
             order.ReceivedAt = dto.ReceivedAt!.Value;
             order.EstimatedPeriodHours = dto.EstimatedPeriodHours!.Value;
@@ -143,17 +143,17 @@ namespace neotonic.Controllers
             var order = await _context.TechnicalWorkOrders
                 .Include(o => o.SpareParts)
                 .FirstOrDefaultAsync(o => o.Id == id);
-            if (order is null) return NotFound(new { message = "Technical work order not found" });
+            if (order is null) return NotFound(new { message = "Technical work order not found|أمر الشغل الفني غير موجود" });
             if (order.Status != TechnicalWorkOrderStatuses.Received)
-                return Conflict(new { message = "Only a Received work order can be finished" });
+                return Conflict(new { message = "Only a Received work order can be finished|يمكن إنهاء أمر العمل المستلم فقط" });
 
             var machine = await _context.Machines.FindAsync(dto.MachineId!.Value);
             if (machine is null || !machine.IsActive)
-                return BadRequest(new { message = "Machine does not exist or is inactive" });
+                return BadRequest(new { message = "Machine does not exist or is inactive|الآلة غير موجود أو غير نشط" });
 
             var technician = await _context.Workers.FindAsync(dto.TechnicianId!.Value);
             if (technician is null || !technician.IsActive)
-                return BadRequest(new { message = "Technician does not exist or is inactive" });
+                return BadRequest(new { message = "Technician does not exist or is inactive|Technician غير موجود أو غير نشط" });
 
             order.MachineId = machine.Id;
             order.FixType = dto.FixType!.Value;
@@ -193,15 +193,15 @@ namespace neotonic.Controllers
             var order = await _context.TechnicalWorkOrders
                 .Include(o => o.SpareParts)
                 .FirstOrDefaultAsync(o => o.Id == id);
-            if (order is null) return NotFound(new { message = "Technical work order not found" });
+            if (order is null) return NotFound(new { message = "Technical work order not found|أمر الشغل الفني غير موجود" });
             if (order.Status != TechnicalWorkOrderStatuses.Completed)
-                return Conflict(new { message = "Completion can only be edited after the work order is finished" });
+                return Conflict(new { message = "Completion can only be edited after the work order is finished|لا يمكن تعديل الإكمال إلا بعد انتهاء أمر العمل" });
 
             if (dto.MachineId.HasValue)
             {
                 var machine = await _context.Machines.FindAsync(dto.MachineId.Value);
                 if (machine is null || !machine.IsActive)
-                    return BadRequest(new { message = "Machine does not exist or is inactive" });
+                    return BadRequest(new { message = "Machine does not exist or is inactive|الآلة غير موجود أو غير نشط" });
                 order.MachineId = machine.Id;
             }
 
@@ -211,7 +211,7 @@ namespace neotonic.Controllers
             {
                 var technician = await _context.Workers.FindAsync(dto.TechnicianId.Value);
                 if (technician is null || !technician.IsActive)
-                    return BadRequest(new { message = "Technician does not exist or is inactive" });
+                    return BadRequest(new { message = "Technician does not exist or is inactive|Technician غير موجود أو غير نشط" });
                 order.TechnicianId = technician.Id;
             }
 
@@ -329,14 +329,14 @@ namespace neotonic.Controllers
         public async Task<IActionResult> GetOne(int id)
         {
             var exists = await _context.TechnicalWorkOrders.AnyAsync(o => o.Id == id);
-            if (!exists) return NotFound(new { message = "Technical work order not found" });
+            if (!exists) return NotFound(new { message = "Technical work order not found|أمر الشغل الفني غير موجود" });
             return Ok(await ToResponseDto(id));
         }
         [HttpGet("annual-report")]
         public async Task<IActionResult> AnnualReport([FromQuery] int year)
         {
             if (year < 2000 || year > 2100)
-                return BadRequest(new { message = "Year must be between 2000 and 2100" });
+                return BadRequest(new { message = "Year must be between 2000 and 2100|يجب أن تكون السنة بين 2000 و 2100" });
 
             var start = new DateTime(year, 1, 1, 0, 0, 0, DateTimeKind.Utc);
             var end = start.AddYears(1);
@@ -468,7 +468,7 @@ namespace neotonic.Controllers
         public async Task<IActionResult> ChangeStatus(int id, ChangeStatusDto dto)
         {
             var order = await _context.TechnicalWorkOrders.FindAsync(id);
-            if (order is null) return NotFound(new { message = "Technical work order not found" });
+            if (order is null) return NotFound(new { message = "Technical work order not found|أمر الشغل الفني غير موجود" });
 
             order.IsActive = dto.IsActive;
             await _context.SaveChangesAsync();
@@ -477,7 +477,7 @@ namespace neotonic.Controllers
                 $"{(dto.IsActive ? "Activated" : "Deactivated")} technical work order '{order.Number}' (Id: {order.Id})",
                 HttpContext.Connection.RemoteIpAddress?.ToString());
 
-            return Ok(new { message = $"Technical work order {(dto.IsActive ? "activated" : "deactivated")} successfully" });
+            return Ok(new { message = $"Technical work order {(dto.IsActive ? "activated" : "deactivated")} successfully|أمر الشغل الفني {(dto.IsActive ? "تم تفعيله" : "تم تعطيله")} بنجاح" });
         }
 
         [Authorize(Roles = "Admin")]
@@ -485,7 +485,7 @@ namespace neotonic.Controllers
         public async Task<IActionResult> Delete(int id)
         {
             var order = await _context.TechnicalWorkOrders.FindAsync(id);
-            if (order is null) return NotFound(new { message = "Technical work order not found" });
+            if (order is null) return NotFound(new { message = "Technical work order not found|أمر الشغل الفني غير موجود" });
 
             _context.TechnicalWorkOrders.Remove(order);
 
@@ -500,7 +500,7 @@ namespace neotonic.Controllers
                 $"Deleted technical work order '{order.Number}' (Id: {order.Id})",
                 HttpContext.Connection.RemoteIpAddress?.ToString());
 
-            return Ok(new { message = "Technical work order deleted successfully" });
+            return Ok(new { message = "Technical work order deleted successfully|تم حذف أمر الشغل الفني بنجاح" });
         }
 
         // -------------------------------------------------------------

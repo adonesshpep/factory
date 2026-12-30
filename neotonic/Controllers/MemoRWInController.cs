@@ -1,4 +1,4 @@
-﻿using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
@@ -33,11 +33,11 @@ namespace neotonic.Controllers
         {
             var po = await _context.PurchaseOrders.FindAsync(dto.PurchaseOrderId);
             if (po is null || !po.IsActive)
-                return BadRequest(new { message = "Purchase order does not exist or is inactive" });
+                return BadRequest(new { message = "Purchase order does not exist or is inactive|أمر الشراء غير موجود أو غير نشط" });
 
             var worker = await _context.Workers.FindAsync(dto.WorkerId);
             if (worker is null || !worker.IsActive)
-                return BadRequest(new { message = "Worker does not exist or is inactive" });
+                return BadRequest(new { message = "Worker does not exist or is inactive|العامل غير موجود أو غير نشط" });
 
             var memo = new MemoRWIn
             {
@@ -50,7 +50,7 @@ namespace neotonic.Controllers
             try { _context.MemoRWIns.Add(memo); await _context.SaveChangesAsync(); }
             catch (DbUpdateException ex) when (ex.InnerException is SqlException sqlEx && sqlEx.Number is 2601 or 2627)
             {
-                return Conflict(new { message = "A memo with this number already exists" });
+                return Conflict(new { message = "A memo with this number already exists|مذكرة بهذا الرقم موجودة بالفعل" });
             }
 
             await _auditLogService.LogAsync(
@@ -66,7 +66,7 @@ namespace neotonic.Controllers
         public async Task<IActionResult> Update(int id, UpdateMemoRWInDto dto)
         {
             var memo = await _context.MemoRWIns.FindAsync(id);
-            if (memo is null) return NotFound(new { message = "Memo not found" });
+            if (memo is null) return NotFound(new { message = "Memo not found|المذكرة غير موجود" });
 
             if (dto.MemoDate.HasValue) memo.MemoDate = dto.MemoDate.Value;
 
@@ -74,7 +74,7 @@ namespace neotonic.Controllers
             {
                 var po = await _context.PurchaseOrders.FindAsync(dto.PurchaseOrderId.Value);
                 if (po is null || !po.IsActive)
-                    return BadRequest(new { message = "Purchase order does not exist or is inactive" });
+                    return BadRequest(new { message = "Purchase order does not exist or is inactive|أمر الشراء غير موجود أو غير نشط" });
                 memo.PurchaseOrderId = po.Id;
             }
 
@@ -82,7 +82,7 @@ namespace neotonic.Controllers
             {
                 var worker = await _context.Workers.FindAsync(dto.WorkerId.Value);
                 if (worker is null || !worker.IsActive)
-                    return BadRequest(new { message = "Worker does not exist or is inactive" });
+                    return BadRequest(new { message = "Worker does not exist or is inactive|العامل غير موجود أو غير نشط" });
                 memo.WorkerId = worker.Id;
             }
 
@@ -144,7 +144,7 @@ namespace neotonic.Controllers
         public async Task<IActionResult> GetOne(int id)
         {
             var exists = await _context.MemoRWIns.AnyAsync(m => m.Id == id);
-            if (!exists) return NotFound(new { message = "Memo not found" });
+            if (!exists) return NotFound(new { message = "Memo not found|المذكرة غير موجود" });
             return Ok(await ToResponseDto(id));
         }
 
@@ -153,7 +153,7 @@ namespace neotonic.Controllers
         public async Task<IActionResult> ChangeStatus(int id, ChangeStatusDto dto)
         {
             var memo = await _context.MemoRWIns.FindAsync(id);
-            if (memo is null) return NotFound(new { message = "Memo not found" });
+            if (memo is null) return NotFound(new { message = "Memo not found|المذكرة غير موجود" });
 
             memo.IsActive = dto.IsActive;
             await _context.SaveChangesAsync();
@@ -163,7 +163,7 @@ namespace neotonic.Controllers
                 $"{(dto.IsActive ? "Activated" : "Deactivated")} inbound raw memo '{memo.Number}' (Id: {memo.Id})",
                 HttpContext.Connection.RemoteIpAddress?.ToString());
 
-            return Ok(new { message = $"Memo {(dto.IsActive ? "activated" : "deactivated")} successfully" });
+            return Ok(new { message = $"Memo {(dto.IsActive ? "activated" : "deactivated")} successfully|المذكرة {(dto.IsActive ? "تم تفعيله" : "تم تعطيله")} بنجاح" });
         }
 
         [Authorize(Roles = "Admin")]
@@ -171,7 +171,7 @@ namespace neotonic.Controllers
         public async Task<IActionResult> Delete(int id)
         {
             var memo = await _context.MemoRWIns.FindAsync(id);
-            if (memo is null) return NotFound(new { message = "Memo not found" });
+            if (memo is null) return NotFound(new { message = "Memo not found|المذكرة غير موجود" });
 
             _context.MemoRWIns.Remove(memo);
 
@@ -187,7 +187,7 @@ namespace neotonic.Controllers
                 $"Deleted inbound raw memo '{memo.Number}' (Id: {memo.Id})",
                 HttpContext.Connection.RemoteIpAddress?.ToString());
 
-            return Ok(new { message = "Memo deleted successfully" });
+            return Ok(new { message = "Memo deleted successfully|تم حذف المذكرة بنجاح" });
         }
 
         // ============================================================
@@ -199,14 +199,14 @@ namespace neotonic.Controllers
         public async Task<IActionResult> AddDetail(int id, CreateMemoRWDetailDto dto)
         {
             var memo = await _context.MemoRWIns.FindAsync(id);
-            if (memo is null) return NotFound(new { message = "Memo not found" });
-            if (!memo.IsActive) return BadRequest(new { message = "Cannot add details to an inactive memo" });
+            if (memo is null) return NotFound(new { message = "Memo not found|المذكرة غير موجود" });
+            if (!memo.IsActive) return BadRequest(new { message = "Cannot add details to an inactive memo|لا يمكن إضافة تفاصيل إلى مذكرة غير نشطة" });
 
             var material = await _context.Materials
                 .Include(m => m.MaterialType)
                 .FirstOrDefaultAsync(m => m.Id == dto.MaterialId);
             if (material is null || !material.IsActive)
-                return BadRequest(new { message = "Material does not exist or is inactive" });
+                return BadRequest(new { message = "Material does not exist or is inactive|المادة غير موجود أو غير نشط" });
 
             // Filling materials are consumables — they bypass the receiving → quarantine → QA flow
             // and land directly at Filling Accepted.
@@ -223,33 +223,33 @@ namespace neotonic.Controllers
             else
             {
                 if (material.MaterialType.FlowId is null)
-                    return BadRequest(new { message = $"Material type '{material.MaterialType.NameEn}' has no flow configured" });
+                    return BadRequest(new { message = $"Material type '{material.MaterialType.NameEn}' has no flow configured|نوع المادة '{material.MaterialType.NameEn}' ليس لديه مسار مُعد" });
 
                 var firstStep = await _context.FlowSteps
                     .Where(fs => fs.FlowId == material.MaterialType.FlowId.Value)
                     .OrderBy(fs => fs.OrderIndex)
                     .FirstOrDefaultAsync();
                 if (firstStep is null)
-                    return BadRequest(new { message = "Material type's flow has no steps" });
+                    return BadRequest(new { message = "Material type's flow has no steps|مسار نوع المادة لا يحتوي على خطوات" });
 
                 destinationLocationId = firstStep.LocationId;
             }
 
             if (!long.TryParse(dto.Barcode.Trim(), out var parsedNumber) || parsedNumber <= 0)
-                return BadRequest(new { message = "Barcode must be a positive numeric value" });
+                return BadRequest(new { message = "Barcode must be a positive numeric value|يجب أن يكون الباركود قيمة رقمية موجبة" });
 
             var rawBarcode = dto.Barcode.Trim();
             var barcode = rawBarcode.Length < 8 ? rawBarcode.PadLeft(8, '0') : rawBarcode;
             var barcodeExists = await _context.UOMs
                 .AnyAsync(u => u.Kind == UOMKinds.Material && u.Barcode == barcode);
-            if (barcodeExists) return Conflict(new { message = "A box with this barcode already exists" });
+            if (barcodeExists) return Conflict(new { message = "A box with this barcode already exists|صندوق بهذا الباركود موجود بالفعل" });
 
             if (dto.ShelfId.HasValue)
             {
                 var shelf = await _context.Shelves.FirstOrDefaultAsync(s => s.Id == dto.ShelfId.Value && s.IsActive);
-                if (shelf is null) return BadRequest(new { message = "Shelf does not exist or is inactive" });
+                if (shelf is null) return BadRequest(new { message = "Shelf does not exist or is inactive|الرف غير موجود أو غير نشط" });
                 if (shelf.LocationId != destinationLocationId)
-                    return BadRequest(new { message = "Shelf does not belong to the receiving location" });
+                    return BadRequest(new { message = "Shelf does not belong to the receiving location|الرف لا ينتمي إلى موقع الاستلام" });
             }
 
             var nextNumber = (await _context.UOMs
@@ -257,7 +257,7 @@ namespace neotonic.Controllers
               .Select(u => (long?)u.Number)
               .MaxAsync() ?? 0L) + 1;
             if (nextNumber != parsedNumber)
-                return BadRequest(new { message = $"Barcode number must be the next sequential number: {nextNumber}" });
+                return BadRequest(new { message = $"Barcode number must be the next sequential number: {nextNumber}|يجب أن يكون رقم الباركود هو الرقم التسلسلي التالي: {nextNumber}" });
             await using var tx = await _context.Database.BeginTransactionAsync();
             try
             {
@@ -306,7 +306,7 @@ namespace neotonic.Controllers
             catch (DbUpdateException ex) when (ex.InnerException is SqlException sqlEx && sqlEx.Number is 2601 or 2627)
             {
                 await tx.RollbackAsync();
-                return Conflict(new { message = "A box with this barcode already exists" });
+                return Conflict(new { message = "A box with this barcode already exists|صندوق بهذا الباركود موجود بالفعل" });
             }
             catch
             {
@@ -322,10 +322,10 @@ namespace neotonic.Controllers
                 .Include(d => d.Memo)
                 .Include(d => d.Uom).ThenInclude(u => u.Location)
                 .FirstOrDefaultAsync(d => d.Id == detailId);
-            if (detail is null) return NotFound(new { message = "Detail not found" });
+            if (detail is null) return NotFound(new { message = "Detail not found|التفصيل غير موجود" });
 
             if (!detail.Memo.IsActive)
-                return BadRequest(new { message = "Cannot edit details of an inactive memo" });
+                return BadRequest(new { message = "Cannot edit details of an inactive memo|لا يمكن تعديل تفاصيل مذكرة غير نشطة" });
 
             var guard = await CheckEditableAsync(detail.Uom);
             if (guard is not null) return Conflict(new { message = guard });
@@ -333,9 +333,9 @@ namespace neotonic.Controllers
             if (dto.ShelfId.HasValue)
             {
                 var shelf = await _context.Shelves.FirstOrDefaultAsync(s => s.Id == dto.ShelfId.Value && s.IsActive);
-                if (shelf is null) return BadRequest(new { message = "Shelf does not exist or is inactive" });
+                if (shelf is null) return BadRequest(new { message = "Shelf does not exist or is inactive|الرف غير موجود أو غير نشط" });
                 if (shelf.LocationId != detail.Uom.LocationId)
-                    return BadRequest(new { message = "Shelf does not belong to the box's location" });
+                    return BadRequest(new { message = "Shelf does not belong to the box's location|الرف لا ينتمي إلى موقع الصندوق" });
             }
 
             await using var tx = await _context.Database.BeginTransactionAsync();
@@ -396,18 +396,18 @@ namespace neotonic.Controllers
                 .Include(d => d.Memo)
                 .Include(d => d.Uom)
                 .FirstOrDefaultAsync(d => d.Id == detailId);
-            if (detail is null) return NotFound(new { message = "Detail not found" });
+            if (detail is null) return NotFound(new { message = "Detail not found|التفصيل غير موجود" });
 
             var box = detail.Uom;
 
             if (!detail.Memo.IsActive)
-                return BadRequest(new { message = "Cannot delete details of an inactive memo" });
+                return BadRequest(new { message = "Cannot delete details of an inactive memo|لا يمكن حذف تفاصيل مذكرة غير نشطة" });
 
             if (box.Kind != UOMKinds.Material)
-                return Conflict(new { message = "Box is not a material box" });
+                return Conflict(new { message = "Box is not a material box|الصندوق ليس صندوق مادة" });
 
             if (await _context.TransferOrderLines.AnyAsync(l => l.UomId == box.Id))
-                return Conflict(new { message = "Box is referenced on a transfer order and cannot be removed" });
+                return Conflict(new { message = "Box is referenced on a transfer order and cannot be removed|الصندوق مُشار إليه في أمر تحويل ولا يمكن إزالته" });
 
             var initialMoveError = await CheckInitialMoveAsync(box);
             if (initialMoveError is not null)
@@ -421,13 +421,13 @@ namespace neotonic.Controllers
                       (c, p) => c.Id)
                 .AnyAsync();
             if (certOnPo)
-                return Conflict(new { message = "A certificate from a sample on this box is linked to a purchase order; the box cannot be removed" });
+                return Conflict(new { message = "A certificate from a sample on this box is linked to a purchase order; the box cannot be removed|توجد شهادة من عينة على هذا الصندوق مرتبطة بأمر شراء، لا يمكن إزالة الصندوق" });
             var fcOnPo = await _context.FillingCertificates
                 .Where(c => c.Sample.UomId == box.Id)
                  .Join(_context.PurchaseOrders, c => c.Id, p => p.FillingCertificateId, (c, p) => c.Id)
                   .AnyAsync();
             if (fcOnPo)
-                return Conflict(new { message = "A filling certificate from a sample on this box is linked to a purchase order; the box cannot be removed" });
+                return Conflict(new { message = "A filling certificate from a sample on this box is linked to a purchase order; the box cannot be removed|توجد شهادة تعبئة من عينة على هذا الصندوق مرتبطة بأمر شراء، لا يمكن إزالة الصندوق" });
             await using var tx = await _context.Database.BeginTransactionAsync();
             try
             {
@@ -456,7 +456,7 @@ namespace neotonic.Controllers
                     $"Deleted detail from memo '{detail.Memo.Number}' (DetailId: {detail.Id}, Barcode: {box.Barcode}, deleted {samples.Count} sample(s), {certs.Count} certificate(s))",
                     HttpContext.Connection.RemoteIpAddress?.ToString());
 
-                return Ok(new { message = "Detail deleted successfully" });
+                return Ok(new { message = "Detail deleted successfully|تم حذف التفصيل بنجاح" });
             }
             catch
             {
@@ -469,7 +469,7 @@ namespace neotonic.Controllers
         public async Task<IActionResult> NextBarcode([FromQuery] UOMKinds kind = UOMKinds.Material)
         {
             if (kind != UOMKinds.Material)
-                return BadRequest(new { message = "Only Material is supported for now" });
+                return BadRequest(new { message = "Only Material is supported for now|المواد فقط مدعومة حالياً" });
 
             var currentMax = await _context.UOMs
                 .Where(u => u.Kind == UOMKinds.Material)
@@ -487,17 +487,17 @@ namespace neotonic.Controllers
             var memo = await _context.MemoRWIns
                 .Include(m => m.PurchaseOrder).ThenInclude(p => p.ContractReview).ThenInclude(c => c.RFQ)
                 .FirstOrDefaultAsync(m => m.Id == id);
-            if (memo is null) return NotFound(new { message = "Memo not found" });
+            if (memo is null) return NotFound(new { message = "Memo not found|المذكرة غير موجود" });
 
             var rfq = memo.PurchaseOrder.ContractReview.RFQ;
             if (rfq is null)
-                return BadRequest(new { message = "Purchase order has no linked contract review / RFQ chain" });
+                return BadRequest(new { message = "Purchase order has no linked contract review / RFQ chain|أمر الشراء لا يحتوي على سلسلة مراجعة عقد / طلب عرض سعر مرتبطة" });
 
             var material = await _context.Materials
                 .Include(m => m.MaterialType)
                 .FirstOrDefaultAsync(m => m.Id == rfq.MaterialId);
             if (material is null)
-                return BadRequest(new { message = "Material from RFQ does not exist" });
+                return BadRequest(new { message = "Material from RFQ does not exist|المادة من طلب عرض السعر غير موجودة" });
 
             var isFilling = material.MaterialType.NameEn
                      .Contains("filling", StringComparison.OrdinalIgnoreCase)
@@ -512,14 +512,14 @@ namespace neotonic.Controllers
             else
             {
                 if (material.MaterialType.FlowId is null)
-                    return BadRequest(new { message = "Material type has no flow configured" });
+                    return BadRequest(new { message = "Material type has no flow configured|نوع المادة ليس لديه مسار مُعد" });
 
                 var firstStep = await _context.FlowSteps
                     .Where(s => s.FlowId == material.MaterialType.FlowId.Value)
                     .OrderBy(s => s.OrderIndex)
                     .FirstOrDefaultAsync();
                 if (firstStep is null)
-                    return BadRequest(new { message = "Material type's flow has no steps" });
+                    return BadRequest(new { message = "Material type's flow has no steps|مسار نوع المادة لا يحتوي على خطوات" });
 
                 destinationLocationId = firstStep.LocationId;
             }

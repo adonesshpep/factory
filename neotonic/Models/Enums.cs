@@ -255,5 +255,6 @@ namespace neotonic.Models
         ScaleEqualization = 18,
         CleaningRequest = 19,
         SampleSupplier = 20,
+        CustomerReturnOrder = 21,
     }
 }

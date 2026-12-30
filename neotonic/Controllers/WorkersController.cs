@@ -1,4 +1,4 @@
-﻿using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using neotonic.DTOs;
@@ -33,13 +33,13 @@ namespace neotonic.Controllers
 
             if (!BilingualFieldResolver.TryResolve(nameEn, nameAr, out var resolvedEn, out var resolvedAr))
             {
-                return BadRequest(new { message = "At least one of English Name or Arabic Name must be provided" });
+                return BadRequest(new { message = "At least one of English Name or Arabic Name must be provided|يجب توفير الاسم بالإنجليزية أو بالعربية على الأقل" });
             }
 
             var birthDate = dto.BirthDate!.Value;
             if (birthDate > DateOnly.FromDateTime(DateTime.UtcNow))
             {
-                return BadRequest(new { message = "Birth date cannot be in the future" });
+                return BadRequest(new { message = "Birth date cannot be in the future|لا يمكن أن يكون تاريخ الميلاد في المستقبل" });
             }
 
             var worker = new Worker
@@ -68,7 +68,7 @@ namespace neotonic.Controllers
             var worker = await _context.Workers.FindAsync(id);
             if (worker is null)
             {
-                return NotFound(new { message = "Worker not found" });
+                return NotFound(new { message = "Worker not found|العامل غير موجود" });
             }
 
             var nameEn = string.IsNullOrWhiteSpace(dto.NameEn) ? null : dto.NameEn.Trim();
@@ -82,7 +82,7 @@ namespace neotonic.Controllers
             if (dto.BirthDate.HasValue)
             {
                 if (dto.BirthDate.Value > DateOnly.FromDateTime(DateTime.UtcNow))
-                    return BadRequest(new { message = "Birth date cannot be in the future" });
+                    return BadRequest(new { message = "Birth date cannot be in the future|لا يمكن أن يكون تاريخ الميلاد في المستقبل" });
                 worker.BirthDate = dto.BirthDate.Value;
             }
 
@@ -137,7 +137,7 @@ namespace neotonic.Controllers
             var worker = await _context.Workers.FindAsync(id);
             if (worker is null)
             {
-                return NotFound(new { message = "Worker not found" });
+                return NotFound(new { message = "Worker not found|العامل غير موجود" });
             }
 
             worker.IsActive = dto.IsActive;
@@ -149,7 +149,7 @@ namespace neotonic.Controllers
                 $"{(dto.IsActive ? "Activated" : "Deactivated")} worker '{worker.NameEn}' / '{worker.NameAr}' (Id: {worker.Id}, Number: {worker.WorkerNumber})",
                 HttpContext.Connection.RemoteIpAddress?.ToString());
 
-            return Ok(new { message = $"Worker {(dto.IsActive ? "activated" : "deactivated")} successfully" });
+            return Ok(new { message = $"Worker {(dto.IsActive ? "activated" : "deactivated")} successfully|العامل {(dto.IsActive ? "تم تفعيله" : "تم تعطيله")} بنجاح" });
         }
 
         [Authorize(Roles = "Admin")]
@@ -159,7 +159,7 @@ namespace neotonic.Controllers
             var worker = await _context.Workers.FindAsync(id);
             if (worker is null)
             {
-                return NotFound(new { message = "Worker not found" });
+                return NotFound(new { message = "Worker not found|العامل غير موجود" });
             }
 
             _context.Workers.Remove(worker);
@@ -180,7 +180,7 @@ namespace neotonic.Controllers
                 $"Deleted worker '{worker.NameEn}' / '{worker.NameAr}' (Id: {worker.Id}, Number: {worker.WorkerNumber})",
                 HttpContext.Connection.RemoteIpAddress?.ToString());
 
-            return Ok(new { message = "Worker deleted successfully" });
+            return Ok(new { message = "Worker deleted successfully|تم حذف العامل بنجاح" });
         }
 
         private static WorkerResponseDto ToResponseDto(Worker worker) => new()

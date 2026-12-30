@@ -1,4 +1,4 @@
-﻿using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
@@ -35,9 +35,9 @@ namespace neotonic.Controllers
                 .Include(m => m.MaterialType)
                 .FirstOrDefaultAsync(m => m.Id == dto.MaterialId);
             if (material is null || !material.IsActive)
-                return BadRequest(new { message = "Material does not exist or is inactive" });
+                return BadRequest(new { message = "Material does not exist or is inactive|المادة غير موجود أو غير نشط" });
             if (material.MaterialType.FlowId is null)
-                return BadRequest(new { message = "Material type has no flow configured" });
+                return BadRequest(new { message = "Material type has no flow configured|نوع المادة ليس لديه مسار مُعد" });
 
             var producedInvId = InventoryIds.ProductsProduced;
 
@@ -49,16 +49,16 @@ namespace neotonic.Controllers
 
             var producedStep = steps.FirstOrDefault(s => s.Location.InventoryId == producedInvId);
             if (producedStep is null)
-                return BadRequest(new { message = "This material's flow does not include Products-produced" });
+                return BadRequest(new { message = "This material's flow does not include Products-produced|مسار هذه المادة لا يتضمن المنتجات المنتجة" });
 
             var previousStep = steps.LastOrDefault(s => s.OrderIndex < producedStep.OrderIndex);
             if (previousStep?.Location.InventoryId is null)
-                return BadRequest(new { message = "Products-produced is the first step of this material's flow; release is not possible" });
+                return BadRequest(new { message = "Products-produced is the first step of this material's flow; release is not possible|المنتجات المنتجة هي الخطوة الأولى في مسار هذه المادة، الصرف غير ممكن" });
 
             var fromLocation = await _context.Locations
                 .FirstOrDefaultAsync(l => l.InventoryId == previousStep.Location.InventoryId && l.Zone == InventoryZones.Accepted);
             if (fromLocation is null)
-                return BadRequest(new { message = "Source inventory has no Accepted zone" });
+                return BadRequest(new { message = "Source inventory has no Accepted zone|مخزون المصدر لا يحتوي على منطقة مقبول" });
 
             await using var tx = await _context.Database.BeginTransactionAsync();
             try
@@ -94,7 +94,7 @@ namespace neotonic.Controllers
             catch (DbUpdateException ex) when (ex.InnerException is SqlException sqlEx && sqlEx.Number is 2601 or 2627)
             {
                 await tx.RollbackAsync();
-                return Conflict(new { message = "A release order with this number already exists" });
+                return Conflict(new { message = "A release order with this number already exists|أمر صرف بهذا الرقم موجود بالفعل" });
             }
             catch (InvalidOperationException ex)
             {
@@ -109,7 +109,7 @@ namespace neotonic.Controllers
             var order = await _context.ReleaseOrders
                 .Include(o => o.TransferOrder)
                 .FirstOrDefaultAsync(o => o.Id == id);
-            if (order is null) return NotFound(new { message = "Release order not found" });
+            if (order is null) return NotFound(new { message = "Release order not found|أمر الصرف غير موجود" });
 
             if (dto.Number.HasValue) order.Number = dto.Number.Value;
             if (dto.OrderDate.HasValue) order.OrderDate = dto.OrderDate.Value;
@@ -120,7 +120,7 @@ namespace neotonic.Controllers
             try { await _context.SaveChangesAsync(); }
             catch (DbUpdateException ex) when (ex.InnerException is SqlException sqlEx && sqlEx.Number is 2601 or 2627)
             {
-                return Conflict(new { message = "A release order with this number already exists" });
+                return Conflict(new { message = "A release order with this number already exists|أمر صرف بهذا الرقم موجود بالفعل" });
             }
 
             await _audit.LogAsync(User, "UpdateReleaseOrder",
@@ -134,8 +134,8 @@ namespace neotonic.Controllers
         public async Task<IActionResult> SetLines(int id, SetTransferLinesDto dto)
         {
             var order = await _context.ReleaseOrders.FirstOrDefaultAsync(o => o.Id == id);
-            if (order is null) return NotFound(new { message = "Release order not found" });
-            if (order.TransferOrderId is null) return BadRequest(new { message = "Order has no transfer order" });
+            if (order is null) return NotFound(new { message = "Release order not found|أمر الصرف غير موجود" });
+            if (order.TransferOrderId is null) return BadRequest(new { message = "Order has no transfer order|الأمر لا يحتوي على أمر تحويل" });
 
             try
             {
@@ -155,7 +155,7 @@ namespace neotonic.Controllers
         public async Task<IActionResult> MarkDone(int id)
         {
             var order = await _context.ReleaseOrders.FirstOrDefaultAsync(o => o.Id == id);
-            if (order is null || order.TransferOrderId is null) return NotFound(new { message = "Release order not found" });
+            if (order is null || order.TransferOrderId is null) return NotFound(new { message = "Release order not found|أمر الصرف غير موجود" });
 
             try { await _transfer.MarkDoneAsync(order.TransferOrderId.Value); }
             catch (InvalidOperationException ex) { return BadRequest(new { message = ex.Message }); }
@@ -171,7 +171,7 @@ namespace neotonic.Controllers
         public async Task<IActionResult> Cancel(int id)
         {
             var order = await _context.ReleaseOrders.FirstOrDefaultAsync(o => o.Id == id);
-            if (order is null || order.TransferOrderId is null) return NotFound(new { message = "Release order not found" });
+            if (order is null || order.TransferOrderId is null) return NotFound(new { message = "Release order not found|أمر الصرف غير موجود" });
 
             try { await _transfer.CancelAsync(order.TransferOrderId.Value); }
             catch (InvalidOperationException ex) { return BadRequest(new { message = ex.Message }); }
@@ -187,7 +187,7 @@ namespace neotonic.Controllers
         public async Task<IActionResult> Finish(int id, FinishTransferOrderDto dto)
         {
             var order = await _context.ReleaseOrders.FirstOrDefaultAsync(o => o.Id == id);
-            if (order is null || order.TransferOrderId is null) return NotFound(new { message = "Release order not found" });
+            if (order is null || order.TransferOrderId is null) return NotFound(new { message = "Release order not found|أمر الصرف غير موجود" });
 
             try { await _transfer.FinishAsync(order.TransferOrderId.Value, dto.ScannedUomIds); }
             catch (InvalidOperationException ex) { return BadRequest(new { message = ex.Message }); }
@@ -203,7 +203,7 @@ namespace neotonic.Controllers
         public async Task<IActionResult> Candidates(int id)
         {
             var order = await _context.ReleaseOrders.FirstOrDefaultAsync(o => o.Id == id);
-            if (order is null || order.TransferOrderId is null) return NotFound(new { message = "Release order not found" });
+            if (order is null || order.TransferOrderId is null) return NotFound(new { message = "Release order not found|أمر الصرف غير موجود" });
             return Ok(await _transfer.GetCandidatesAsync(order.TransferOrderId.Value));
         }
 
@@ -237,7 +237,7 @@ namespace neotonic.Controllers
         public async Task<IActionResult> GetOne(int id)
         {
             var exists = await _context.ReleaseOrders.AnyAsync(o => o.Id == id);
-            if (!exists) return NotFound(new { message = "Release order not found" });
+            if (!exists) return NotFound(new { message = "Release order not found|أمر الصرف غير موجود" });
             return Ok(await ToResponseDto(id));
         }
 
@@ -246,7 +246,7 @@ namespace neotonic.Controllers
         public async Task<IActionResult> ChangeStatus(int id, ChangeStatusDto dto)
         {
             var order = await _context.ReleaseOrders.FindAsync(id);
-            if (order is null) return NotFound(new { message = "Release order not found" });
+            if (order is null) return NotFound(new { message = "Release order not found|أمر الصرف غير موجود" });
 
             order.IsActive = dto.IsActive;
             await _context.SaveChangesAsync();
@@ -255,7 +255,7 @@ namespace neotonic.Controllers
                 $"{(dto.IsActive ? "Activated" : "Deactivated")} release order '{order.Number}' (Id: {order.Id})",
                 HttpContext.Connection.RemoteIpAddress?.ToString());
 
-            return Ok(new { message = $"Release order {(dto.IsActive ? "activated" : "deactivated")} successfully" });
+            return Ok(new { message = $"Release order {(dto.IsActive ? "activated" : "deactivated")} successfully|أمر الصرف {(dto.IsActive ? "تم تفعيله" : "تم تعطيله")} بنجاح" });
         }
 
         [Authorize(Roles = "Admin")]
@@ -265,11 +265,11 @@ namespace neotonic.Controllers
             var order = await _context.ReleaseOrders
                 .Include(o => o.TransferOrder)
                 .FirstOrDefaultAsync(o => o.Id == id);
-            if (order is null) return NotFound(new { message = "Release order not found" });
+            if (order is null) return NotFound(new { message = "Release order not found|أمر الصرف غير موجود" });
 
             if (order.TransferOrder is not null
                 && order.TransferOrder.Status is not (TransferOrderStatuses.New or TransferOrderStatuses.Cancelled))
-                return Conflict(new { message = "Cannot delete: transfer order has already been Done or Executed" });
+                return Conflict(new { message = "Cannot delete: transfer order has already been Done or Executed|لا يمكن الحذف: أمر التحويل تم بالفعل أو نُفّذ" });
 
             _context.ReleaseOrders.Remove(order);
             if (order.TransferOrder is not null) _context.TransferOrders.Remove(order.TransferOrder);
@@ -285,7 +285,7 @@ namespace neotonic.Controllers
                 $"Deleted release order '{order.Number}' (Id: {order.Id})",
                 HttpContext.Connection.RemoteIpAddress?.ToString());
 
-            return Ok(new { message = "Release order deleted successfully" });
+            return Ok(new { message = "Release order deleted successfully|تم حذف أمر الصرف بنجاح" });
         }
 
         private async Task<ReleaseOrderResponseDto> ToResponseDto(int id)

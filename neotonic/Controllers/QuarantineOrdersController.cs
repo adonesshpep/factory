@@ -1,4 +1,4 @@
-﻿using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
@@ -35,47 +35,47 @@ namespace neotonic.Controllers
             var inv = await _context.Inventories
                 .FirstOrDefaultAsync(i => i.Id == dto.InventoryId && i.IsActive);
             if (inv is null)
-                return BadRequest(new { message = "Inventory does not exist or is inactive" });
+                return BadRequest(new { message = "Inventory does not exist or is inactive|المخزون غير موجود أو غير نشط" });
 
             var sourceZone = dto.SourceZone!.Value;
             if (sourceZone == InventoryZones.Quarantine)
-                return BadRequest(new { message = "Source zone must be Accepted or Rejected" });
+                return BadRequest(new { message = "Source zone must be Accepted or Rejected|يجب أن تكون منطقة المصدر مقبول أو مرفوض" });
 
             var sourceLoc = await _context.Locations
                 .FirstOrDefaultAsync(l => l.InventoryId == inv.Id && l.Zone == sourceZone && l.IsActive);
             if (sourceLoc is null)
-                return BadRequest(new { message = "Inventory has no such source zone" });
+                return BadRequest(new { message = "Inventory has no such source zone|المخزون لا يحتوي على منطقة المصدر هذه" });
 
             var qLoc = await _context.Locations
                 .FirstOrDefaultAsync(l => l.InventoryId == inv.Id && l.Zone == InventoryZones.Quarantine && l.IsActive);
             if (qLoc is null)
-                return BadRequest(new { message = "Inventory has no quarantine zone" });
+                return BadRequest(new { message = "Inventory has no quarantine zone|المخزون لا يحتوي على منطقة حجر" });
 
             var uomIds = dto.Lines.Select(l => l.UomId).ToList();
             if (uomIds.Distinct().Count() != uomIds.Count)
-                return BadRequest(new { message = "Duplicate UOM in lines" });
+                return BadRequest(new { message = "Duplicate UOM in lines|وحدة قياس مكررة في السطور" });
 
             var boxes = await _context.UOMs
                 .Where(u => uomIds.Contains(u.Id))
                 .ToListAsync();
             if (boxes.Count != uomIds.Count)
-                return BadRequest(new { message = "One or more UOMs do not exist" });
+                return BadRequest(new { message = "One or more UOMs do not exist|وحدة قياس واحدة أو أكثر غير موجودة" });
 
             foreach (var line in dto.Lines)
             {
                 var box = boxes.First(b => b.Id == line.UomId);
                 if (box.LocationId != sourceLoc.Id)
-                    return BadRequest(new { message = $"Box {box.Barcode} is not in {inv.NameEn}'s {sourceZone} zone" });
+                    return BadRequest(new { message = $"Box {box.Barcode} is not in {inv.NameEn}'s {sourceZone} zone|الصندوق {box.Barcode} ليس في منطقة {sourceZone} الخاصة بـ {inv.NameEn}" });
                 if (box.Quantity <= 0)
-                    return BadRequest(new { message = $"Box {box.Barcode} has zero quantity" });
+                    return BadRequest(new { message = $"Box {box.Barcode} has zero quantity|الصندوق {box.Barcode} كميته صفر" });
                 if (line.Quantity > box.Quantity)
-                    return BadRequest(new { message = $"Line quantity exceeds box quantity for {box.Barcode}" });
+                    return BadRequest(new { message = $"Line quantity exceeds box quantity for {box.Barcode}|كمية السطر تتجاوز كمية الصندوق {box.Barcode}" });
             }
 
             // Homogeneity
             var kinds = boxes.Select(b => b.Kind).Distinct().ToList();
             if (kinds.Count > 1)
-                return BadRequest(new { message = "All boxes must be the same kind (material or product)" });
+                return BadRequest(new { message = "All boxes must be the same kind (material or product)|يجب أن تكون جميع الصناديق من نفس النوع (مادة أو منتج)" });
             var kind = kinds[0];
             int? materialId = null;
             int? productId = null;
@@ -83,14 +83,14 @@ namespace neotonic.Controllers
             {
                 var mids = boxes.Select(b => b.MaterialId).Distinct().ToList();
                 if (mids.Count != 1 || mids[0] is null)
-                    return BadRequest(new { message = "All boxes must be of the same material" });
+                    return BadRequest(new { message = "All boxes must be of the same material|يجب أن تكون جميع الصناديق من نفس المادة" });
                 materialId = mids[0];
             }
             else
             {
                 var pids = boxes.Select(b => b.ProductId).Distinct().ToList();
                 if (pids.Count != 1 || pids[0] is null)
-                    return BadRequest(new { message = "All boxes must be of the same product" });
+                    return BadRequest(new { message = "All boxes must be of the same product|يجب أن تكون جميع الصناديق من نفس المنتج" });
                 productId = pids[0];
             }
 
@@ -136,7 +136,7 @@ namespace neotonic.Controllers
             catch (DbUpdateException ex) when (ex.InnerException is SqlException sqlEx && sqlEx.Number is 2601 or 2627)
             {
                 await tx.RollbackAsync();
-                return Conflict(new { message = "A quarantine order with this number already exists" });
+                return Conflict(new { message = "A quarantine order with this number already exists|أمر حجر بهذا الرقم موجود بالفعل" });
             }
             catch { await tx.RollbackAsync(); throw; }
         }
@@ -148,9 +148,9 @@ namespace neotonic.Controllers
         public async Task<IActionResult> MarkDone(int id)
         {
             var order = await _context.QuarantineOrders.FindAsync(id);
-            if (order is null) return NotFound(new { message = "Quarantine order not found" });
+            if (order is null) return NotFound(new { message = "Quarantine order not found|أمر الحجر غير موجود" });
             if (order.Status != QuarantineOrderStatuses.New)
-                return Conflict(new { message = "Only New quarantine orders can be marked as Done" });
+                return Conflict(new { message = "Only New quarantine orders can be marked as Done|يمكن تعليم أوامر الحجر الجديدة كمكتملة فقط" });
 
             order.Status = QuarantineOrderStatuses.Done;
             await _context.SaveChangesAsync();
@@ -171,9 +171,9 @@ namespace neotonic.Controllers
             var order = await _context.QuarantineOrders
                 .Include(o => o.Lines).ThenInclude(l => l.Uom)
                 .FirstOrDefaultAsync(o => o.Id == id);
-            if (order is null) return NotFound(new { message = "Quarantine order not found" });
+            if (order is null) return NotFound(new { message = "Quarantine order not found|أمر الحجر غير موجود" });
             if (order.Status != QuarantineOrderStatuses.Done)
-                return Conflict(new { message = "Only Done quarantine orders can be executed" });
+                return Conflict(new { message = "Only Done quarantine orders can be executed|يمكن تنفيذ أوامر الحجر المكتملة فقط" });
 
             var scanned = dto.ScannedUomIds.Distinct().ToList();
             var lineUoms = order.Lines.Select(l => l.UomId).ToList();
@@ -182,7 +182,7 @@ namespace neotonic.Controllers
             if (missing.Count > 0 || extra.Count > 0)
                 return BadRequest(new
                 {
-                    message = "Scanned UOMs do not match the order's UOMs exactly",
+                    message = "Scanned UOMs do not match the order's UOMs exactly|وحدات القياس الممسوحة لا تطابق وحدات قياس الأمر تماماً",
                     missing = missing,
                     extra = extra
                 });
@@ -192,7 +192,7 @@ namespace neotonic.Controllers
             var qLoc = await _context.Locations
                 .FirstOrDefaultAsync(l => l.InventoryId == order.InventoryId && l.Zone == InventoryZones.Quarantine);
             if (sourceLoc is null || qLoc is null)
-                return Conflict(new { message = "Inventory is missing a source or quarantine zone" });
+                return Conflict(new { message = "Inventory is missing a source or quarantine zone|المخزون يفتقد منطقة مصدر أو منطقة حجر" });
 
             await using var tx = await _context.Database.BeginTransactionAsync();
             try
@@ -307,9 +307,9 @@ namespace neotonic.Controllers
             var order = await _context.QuarantineOrders
                 .Include(o => o.Lines)
                 .FirstOrDefaultAsync(o => o.Id == id);
-            if (order is null) return NotFound(new { message = "Quarantine order not found" });
+            if (order is null) return NotFound(new { message = "Quarantine order not found|أمر الحجر غير موجود" });
             if (order.Status != QuarantineOrderStatuses.New)
-                return Conflict(new { message = "Only New quarantine orders can be edited" });
+                return Conflict(new { message = "Only New quarantine orders can be edited|يمكن تعديل أوامر الحجر الجديدة فقط" });
 
             if (dto.OrderDate.HasValue) order.OrderDate = dto.OrderDate.Value;
             if (dto.Notes != null)
@@ -319,7 +319,7 @@ namespace neotonic.Controllers
             InventoryZones newSourceZone = dto.SourceZone ?? order.SourceZone;
 
             if (newSourceZone == InventoryZones.Quarantine)
-                return BadRequest(new { message = "Source zone must be Accepted or Rejected" });
+                return BadRequest(new { message = "Source zone must be Accepted or Rejected|يجب أن تكون منطقة المصدر مقبول أو مرفوض" });
 
             List<QuarantineOrderLineInputDto> newLines;
             List<int> newLineUomIds;
@@ -329,7 +329,7 @@ namespace neotonic.Controllers
                 newLines = dto.Lines;
                 newLineUomIds = newLines.Select(l => l.UomId).ToList();
                 if (newLineUomIds.Distinct().Count() != newLineUomIds.Count)
-                    return BadRequest(new { message = "Duplicate UOM in lines" });
+                    return BadRequest(new { message = "Duplicate UOM in lines|وحدة قياس مكررة في السطور" });
             }
             else
             {
@@ -345,39 +345,39 @@ namespace neotonic.Controllers
             {
                 var inv = await _context.Inventories
                     .FirstOrDefaultAsync(i => i.Id == newInventoryId && i.IsActive);
-                if (inv is null) return BadRequest(new { message = "Inventory does not exist or is inactive" });
+                if (inv is null) return BadRequest(new { message = "Inventory does not exist or is inactive|المخزون غير موجود أو غير نشط" });
 
                 var sourceLoc = await _context.Locations
                     .FirstOrDefaultAsync(l => l.InventoryId == inv.Id && l.Zone == newSourceZone);
-                if (sourceLoc is null) return BadRequest(new { message = "Inventory has no such source zone" });
+                if (sourceLoc is null) return BadRequest(new { message = "Inventory has no such source zone|المخزون لا يحتوي على منطقة المصدر هذه" });
 
                 var boxes = await _context.UOMs
                     .Where(u => newLineUomIds.Contains(u.Id))
                     .ToListAsync();
                 if (boxes.Count != newLineUomIds.Count)
-                    return BadRequest(new { message = "One or more UOMs do not exist" });
+                    return BadRequest(new { message = "One or more UOMs do not exist|وحدة قياس واحدة أو أكثر غير موجودة" });
 
                 foreach (var line in newLines)
                 {
                     var box = boxes.First(b => b.Id == line.UomId);
                     if (box.LocationId != sourceLoc.Id)
-                        return BadRequest(new { message = $"Box {box.Barcode} is not in {inv.NameEn}'s {newSourceZone} zone" });
+                        return BadRequest(new { message = $"Box {box.Barcode} is not in {inv.NameEn}'s {newSourceZone} zone|الصندوق {box.Barcode} ليس في منطقة {newSourceZone} الخاصة بـ {inv.NameEn}" });
                     if (box.Quantity <= 0)
-                        return BadRequest(new { message = $"Box {box.Barcode} has zero quantity" });
+                        return BadRequest(new { message = $"Box {box.Barcode} has zero quantity|الصندوق {box.Barcode} كميته صفر" });
                     if (line.Quantity > box.Quantity)
-                        return BadRequest(new { message = $"Line quantity exceeds box quantity for {box.Barcode}" });
+                        return BadRequest(new { message = $"Line quantity exceeds box quantity for {box.Barcode}|كمية السطر تتجاوز كمية الصندوق {box.Barcode}" });
                 }
 
                 var kinds = boxes.Select(b => b.Kind).Distinct().ToList();
                 if (kinds.Count > 1)
-                    return BadRequest(new { message = "All boxes must be the same kind" });
+                    return BadRequest(new { message = "All boxes must be the same kind|يجب أن تكون جميع الصناديق من نفس النوع" });
                 var kind = kinds[0];
                 order.Kind = kind;
                 if (kind == UOMKinds.Material)
                 {
                     var mids = boxes.Select(b => b.MaterialId).Distinct().ToList();
                     if (mids.Count != 1 || mids[0] is null)
-                        return BadRequest(new { message = "All boxes must be of the same material" });
+                        return BadRequest(new { message = "All boxes must be of the same material|يجب أن تكون جميع الصناديق من نفس المادة" });
                     order.MaterialId = mids[0];
                     order.ProductId = null;
                 }
@@ -385,7 +385,7 @@ namespace neotonic.Controllers
                 {
                     var pids = boxes.Select(b => b.ProductId).Distinct().ToList();
                     if (pids.Count != 1 || pids[0] is null)
-                        return BadRequest(new { message = "All boxes must be of the same product" });
+                        return BadRequest(new { message = "All boxes must be of the same product|يجب أن تكون جميع الصناديق من نفس المنتج" });
                     order.ProductId = pids[0];
                     order.MaterialId = null;
                 }
@@ -466,7 +466,7 @@ namespace neotonic.Controllers
         public async Task<IActionResult> GetOne(int id)
         {
             var exists = await _context.QuarantineOrders.AnyAsync(o => o.Id == id);
-            if (!exists) return NotFound(new { message = "Quarantine order not found" });
+            if (!exists) return NotFound(new { message = "Quarantine order not found|أمر الحجر غير موجود" });
             return Ok(await ToResponseDto(id));
         }
 
@@ -475,7 +475,7 @@ namespace neotonic.Controllers
         public async Task<IActionResult> ChangeStatus(int id, DTOs.ChangeStatusDto dto)
         {
             var order = await _context.QuarantineOrders.FindAsync(id);
-            if (order is null) return NotFound(new { message = "Quarantine order not found" });
+            if (order is null) return NotFound(new { message = "Quarantine order not found|أمر الحجر غير موجود" });
 
             order.IsActive = dto.IsActive;
             await _context.SaveChangesAsync();
@@ -484,7 +484,7 @@ namespace neotonic.Controllers
                 $"{(dto.IsActive ? "Activated" : "Deactivated")} quarantine order '{order.Number}' (Id: {order.Id})",
                 HttpContext.Connection.RemoteIpAddress?.ToString());
 
-            return Ok(new { message = $"Quarantine order {(dto.IsActive ? "activated" : "deactivated")} successfully" });
+            return Ok(new { message = $"Quarantine order {(dto.IsActive ? "activated" : "deactivated")} successfully|أمر الحجر {(dto.IsActive ? "تم تفعيله" : "تم تعطيله")} بنجاح" });
         }
 
         [Authorize(Roles = "Admin")]
@@ -492,9 +492,9 @@ namespace neotonic.Controllers
         public async Task<IActionResult> Delete(int id)
         {
             var order = await _context.QuarantineOrders.FindAsync(id);
-            if (order is null) return NotFound(new { message = "Quarantine order not found" });
+            if (order is null) return NotFound(new { message = "Quarantine order not found|أمر الحجر غير موجود" });
             if (order.Status != QuarantineOrderStatuses.New)
-                return Conflict(new { message = "Only New quarantine orders can be deleted" });
+                return Conflict(new { message = "Only New quarantine orders can be deleted|يمكن حذف أوامر الحجر الجديدة فقط" });
 
             _context.QuarantineOrders.Remove(order);
             try { await _context.SaveChangesAsync(); }
@@ -507,7 +507,7 @@ namespace neotonic.Controllers
                 $"Deleted quarantine order '{order.Number}' (Id: {order.Id})",
                 HttpContext.Connection.RemoteIpAddress?.ToString());
 
-            return Ok(new { message = "Quarantine order deleted successfully" });
+            return Ok(new { message = "Quarantine order deleted successfully|تم حذف أمر الحجر بنجاح" });
         }
 
         // ============================================================

@@ -1,4 +1,4 @@
-﻿using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using neotonic.DTOs;
@@ -94,7 +94,7 @@ namespace neotonic.Controllers
                 .Include(m => m.FromShelf).ThenInclude(s => s!.Location).ThenInclude(l => l.Inventory)
                 .Include(m => m.ToShelf).ThenInclude(s => s!.Location).ThenInclude(l => l.Inventory)
                 .FirstOrDefaultAsync(m => m.Id == id);
-            if (move is null) return NotFound(new { message = "Stock move not found" });
+            if (move is null) return NotFound(new { message = "Stock move not found|Stock move غير موجود" });
 
             var email = await _context.Users
                 .Where(u => u.Id == move.UserId)

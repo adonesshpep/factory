@@ -1,4 +1,4 @@
-﻿using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
@@ -31,7 +31,7 @@ namespace neotonic.Controllers
 
             if (!BilingualFieldResolver.TryResolve(nameEn, nameAr, out var resolvedEn, out var resolvedAr))
             {
-                return BadRequest(new { message = "At least one of English Name or Arabic Name must be provided" });
+                return BadRequest(new { message = "At least one of English Name or Arabic Name must be provided|يجب توفير الاسم بالإنجليزية أو بالعربية على الأقل" });
             }
 
             var supplier = new Supplier
@@ -52,7 +52,7 @@ namespace neotonic.Controllers
             }
             catch (DbUpdateException ex) when (ex.InnerException is SqlException sqlEx && sqlEx.Number is 2601 or 2627)
             {
-                return Conflict(new { message = $"A supplier with this {FieldFromIndex(sqlEx.Message)} already exists" });
+                return Conflict(new { message = $"A supplier with this {FieldFromIndex(sqlEx.Message)} already exists|المورد بهذا هذا الحقل موجود بالفعل" });
             }
 
             await _auditLogService.LogAsync(
@@ -70,7 +70,7 @@ namespace neotonic.Controllers
             var supplier = await _context.Suppliers.FindAsync(id);
             if (supplier is null)
             {
-                return NotFound(new { message = "Supplier not found" });
+                return NotFound(new { message = "Supplier not found|المورد غير موجود" });
             }
 
             if (!string.IsNullOrWhiteSpace(dto.SupplierNumber))
@@ -99,7 +99,7 @@ namespace neotonic.Controllers
             }
             catch (DbUpdateException ex) when (ex.InnerException is SqlException sqlEx && sqlEx.Number is 2601 or 2627)
             {
-                return Conflict(new { message = $"A supplier with this {FieldFromIndex(sqlEx.Message)} already exists" });
+                return Conflict(new { message = $"A supplier with this {FieldFromIndex(sqlEx.Message)} already exists|المورد بهذا هذا الحقل موجود بالفعل" });
             }
 
             await _auditLogService.LogAsync(
@@ -153,7 +153,7 @@ namespace neotonic.Controllers
             var supplier = await _context.Suppliers.FindAsync(id);
             if (supplier is null)
             {
-                return NotFound(new { message = "Supplier not found" });
+                return NotFound(new { message = "Supplier not found|المورد غير موجود" });
             }
 
             supplier.IsActive = dto.IsActive;
@@ -165,7 +165,7 @@ namespace neotonic.Controllers
                 $"{(dto.IsActive ? "Activated" : "Deactivated")} supplier '{supplier.NameEn}' / '{supplier.NameAr}' (Id: {supplier.Id})",
                 HttpContext.Connection.RemoteIpAddress?.ToString());
 
-            return Ok(new { message = $"Supplier {(dto.IsActive ? "activated" : "deactivated")} successfully" });
+            return Ok(new { message = $"Supplier {(dto.IsActive ? "activated" : "deactivated")} successfully|المورد {(dto.IsActive ? "تم تفعيله" : "تم تعطيله")} بنجاح" });
         }
 
         [Authorize(Roles = "Admin")]
@@ -175,7 +175,7 @@ namespace neotonic.Controllers
             var supplier = await _context.Suppliers.FindAsync(id);
             if (supplier is null)
             {
-                return NotFound(new { message = "Supplier not found" });
+                return NotFound(new { message = "Supplier not found|المورد غير موجود" });
             }
 
             _context.Suppliers.Remove(supplier);
@@ -196,7 +196,7 @@ namespace neotonic.Controllers
                 $"Deleted supplier '{supplier.NameEn}' / '{supplier.NameAr}' (Id: {supplier.Id}, Number: {supplier.SupplierNumber})",
                 HttpContext.Connection.RemoteIpAddress?.ToString());
 
-            return Ok(new { message = "Supplier deleted successfully" });
+            return Ok(new { message = "Supplier deleted successfully|تم حذف المورد بنجاح" });
         }
 
         private static SupplierResponseDto ToResponseDto(Supplier supplier) => new()

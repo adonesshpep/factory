@@ -1,4 +1,4 @@
-﻿using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using neotonic.DTOs;
@@ -314,7 +314,7 @@ namespace neotonic.Controllers
             var r = await _context.WashingReports
                 .Include(x => x.Uom).Include(x => x.Worker).Include(x => x.PreparingOrder)
                 .FirstOrDefaultAsync(x => x.Id == id);
-            if (r is null) return NotFound(new { message = "Washing report not found" });
+            if (r is null) return NotFound(new { message = "Washing report not found|تقرير الغسيل غير موجود" });
 
             return Ok(new WashingReportResponseDto
             {
@@ -346,7 +346,7 @@ namespace neotonic.Controllers
             var r = await _context.PurificationReports
                 .Include(x => x.Uom).Include(x => x.Worker).Include(x => x.PreparingOrder)
                 .FirstOrDefaultAsync(x => x.Id == id);
-            if (r is null) return NotFound(new { message = "Purification report not found" });
+            if (r is null) return NotFound(new { message = "Purification report not found|تقرير التنقية غير موجود" });
 
             return Ok(new PurificationReportResponseDto
             {
@@ -381,7 +381,7 @@ namespace neotonic.Controllers
                 .Include(x => x.PreparingOrder)
                 .Include(x => x.Protocol)           // ← new
                 .FirstOrDefaultAsync(x => x.Id == id);
-            if (r is null) return NotFound(new { message = "Drying report not found" });
+            if (r is null) return NotFound(new { message = "Drying report not found|تقرير التجفيف غير موجود" });
 
             return Ok(new DryingReportResponseDto
             {
@@ -421,7 +421,7 @@ namespace neotonic.Controllers
                 .Include(x => x.Uom).Include(x => x.Sample).Include(x => x.Worker).Include(x => x.PreparingOrder)
                 .Include(x => x.Protocol)
                 .FirstOrDefaultAsync(x => x.Id == id);
-            if (r is null) return NotFound(new { message = "Sterilization report not found" });
+            if (r is null) return NotFound(new { message = "Sterilization report not found|تقرير التعقيم غير موجود" });
 
             return Ok(new SterilizationReportResponseDto
             {

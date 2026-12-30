@@ -1,4 +1,4 @@
-﻿using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
@@ -34,13 +34,13 @@ namespace neotonic.Controllers
 
             if (!BilingualFieldResolver.TryResolve(nameEn, nameAr, out var resolvedEn, out var resolvedAr))
             {
-                return BadRequest(new { message = "At least one of English Name or Arabic Name must be provided" });
+                return BadRequest(new { message = "At least one of English Name or Arabic Name must be provided|يجب توفير الاسم بالإنجليزية أو بالعربية على الأقل" });
             }
 
             var department = await _context.Departments.FindAsync(dto.DepartmentId);
             if (department is null || !department.IsActive)
             {
-                return BadRequest(new { message = "Department does not exist or is inactive" });
+                return BadRequest(new { message = "Department does not exist or is inactive|القسم غير موجود أو غير نشط" });
             }
 
             var scale = new Scale
@@ -59,7 +59,7 @@ namespace neotonic.Controllers
             }
             catch (DbUpdateException ex) when (ex.InnerException is SqlException sqlEx && sqlEx.Number is 2601 or 2627)
             {
-                return Conflict(new { message = $"A scale with this {FieldFromIndex(sqlEx.Message)} already exists" });
+                return Conflict(new { message = $"A scale with this {FieldFromIndex(sqlEx.Message)} already exists|الميزان بهذا هذا الحقل موجود بالفعل" });
             }
 
             await _auditLogService.LogAsync(
@@ -77,7 +77,7 @@ namespace neotonic.Controllers
             var scale = await _context.Scales.FindAsync(id);
             if (scale is null)
             {
-                return NotFound(new { message = "Scale not found" });
+                return NotFound(new { message = "Scale not found|الميزان غير موجود" });
             }
 
             if (!string.IsNullOrWhiteSpace(dto.ScaleNumber))
@@ -95,7 +95,7 @@ namespace neotonic.Controllers
             {
                 var department = await _context.Departments.FindAsync(dto.DepartmentId.Value);
                 if (department is null || !department.IsActive)
-                    return BadRequest(new { message = "Department does not exist or is inactive" });
+                    return BadRequest(new { message = "Department does not exist or is inactive|القسم غير موجود أو غير نشط" });
                 scale.DepartmentId = department.Id;
             }
 
@@ -105,7 +105,7 @@ namespace neotonic.Controllers
             }
             catch (DbUpdateException ex) when (ex.InnerException is SqlException sqlEx && sqlEx.Number is 2601 or 2627)
             {
-                return Conflict(new { message = $"A scale with this {FieldFromIndex(sqlEx.Message)} already exists" });
+                return Conflict(new { message = $"A scale with this {FieldFromIndex(sqlEx.Message)} already exists|الميزان بهذا هذا الحقل موجود بالفعل" });
             }
 
             await _auditLogService.LogAsync(
@@ -162,7 +162,7 @@ namespace neotonic.Controllers
             var scale = await _context.Scales.FindAsync(id);
             if (scale is null)
             {
-                return NotFound(new { message = "Scale not found" });
+                return NotFound(new { message = "Scale not found|الميزان غير موجود" });
             }
 
             scale.IsActive = dto.IsActive;
@@ -174,7 +174,7 @@ namespace neotonic.Controllers
                 $"{(dto.IsActive ? "Activated" : "Deactivated")} scale '{scale.NameEn}' / '{scale.NameAr}' (Id: {scale.Id})",
                 HttpContext.Connection.RemoteIpAddress?.ToString());
 
-            return Ok(new { message = $"Scale {(dto.IsActive ? "activated" : "deactivated")} successfully" });
+            return Ok(new { message = $"Scale {(dto.IsActive ? "activated" : "deactivated")} successfully|الميزان {(dto.IsActive ? "تم تفعيله" : "تم تعطيله")} بنجاح" });
         }
 
         [Authorize(Roles = "Admin")]
@@ -184,7 +184,7 @@ namespace neotonic.Controllers
             var scale = await _context.Scales.FindAsync(id);
             if (scale is null)
             {
-                return NotFound(new { message = "Scale not found" });
+                return NotFound(new { message = "Scale not found|الميزان غير موجود" });
             }
 
             _context.Scales.Remove(scale);
@@ -205,7 +205,7 @@ namespace neotonic.Controllers
                 $"Deleted scale '{scale.NameEn}' / '{scale.NameAr}' (Id: {scale.Id}, Number: {scale.ScaleNumber})",
                 HttpContext.Connection.RemoteIpAddress?.ToString());
 
-            return Ok(new { message = "Scale deleted successfully" });
+            return Ok(new { message = "Scale deleted successfully|تم حذف الميزان بنجاح" });
         }
 
         private async Task<ScaleResponseDto> ToResponseDto(Scale scale)

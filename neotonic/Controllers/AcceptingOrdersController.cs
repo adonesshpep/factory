@@ -1,4 +1,4 @@
-﻿using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
@@ -38,21 +38,21 @@ namespace neotonic.Controllers
             var inv = await _context.Inventories
                 .FirstOrDefaultAsync(i => i.Id == dto.InventoryId && i.IsActive);
             if (inv is null)
-                return BadRequest(new { message = "Inventory does not exist or is inactive" });
+                return BadRequest(new { message = "Inventory does not exist or is inactive|المخزون غير موجود أو غير نشط" });
 
             var qLocation = await _context.Locations
                 .FirstOrDefaultAsync(l => l.InventoryId == inv.Id && l.Zone == InventoryZones.Quarantine && l.IsActive);
             if (qLocation is null)
-                return BadRequest(new { message = "Inventory has no quarantine zone" });
+                return BadRequest(new { message = "Inventory has no quarantine zone|المخزون لا يحتوي على منطقة حجر" });
 
             var aLocation = await _context.Locations
                 .FirstOrDefaultAsync(l => l.InventoryId == inv.Id && l.Zone == InventoryZones.Accepted && l.IsActive);
             if (aLocation is null)
-                return BadRequest(new { message = "Inventory has no accepted zone" });
+                return BadRequest(new { message = "Inventory has no accepted zone|المخزون لا يحتوي على منطقة مقبول" });
 
             var uomIds = dto.Lines.Select(l => l.UomId).ToList();
             if (uomIds.Distinct().Count() != uomIds.Count)
-                return BadRequest(new { message = "Duplicate UOM in lines" });
+                return BadRequest(new { message = "Duplicate UOM in lines|وحدة قياس مكررة في السطور" });
 
             var boxes = await _context.UOMs
                 .Include(u => u.Material)
@@ -60,23 +60,23 @@ namespace neotonic.Controllers
                 .Where(u => uomIds.Contains(u.Id))
                 .ToListAsync();
             if (boxes.Count != uomIds.Count)
-                return BadRequest(new { message = "One or more UOMs do not exist" });
+                return BadRequest(new { message = "One or more UOMs do not exist|وحدة قياس واحدة أو أكثر غير موجودة" });
 
             foreach (var line in dto.Lines)
             {
                 var box = boxes.First(b => b.Id == line.UomId);
                 if (box.LocationId != qLocation.Id)
-                    return BadRequest(new { message = $"Box {box.Barcode} is not in {inv.NameEn}'s quarantine zone" });
+                    return BadRequest(new { message = $"Box {box.Barcode} is not in {inv.NameEn}'s quarantine zone|الصندوق {box.Barcode} ليس في منطقة الحجر الخاصة بـ {inv.NameEn}" });
                 if (box.Quantity <= 0)
-                    return BadRequest(new { message = $"Box {box.Barcode} has zero quantity" });
+                    return BadRequest(new { message = $"Box {box.Barcode} has zero quantity|الصندوق {box.Barcode} كميته صفر" });
                 if (line.Quantity > box.Quantity)
-                    return BadRequest(new { message = $"Line quantity exceeds box quantity for {box.Barcode}" });
+                    return BadRequest(new { message = $"Line quantity exceeds box quantity for {box.Barcode}|كمية السطر تتجاوز كمية الصندوق {box.Barcode}" });
             }
 
             // Homogeneity check
             var kinds = boxes.Select(b => b.Kind).Distinct().ToList();
             if (kinds.Count > 1)
-                return BadRequest(new { message = "All boxes must be the same kind (material or product)" });
+                return BadRequest(new { message = "All boxes must be the same kind (material or product)|يجب أن تكون جميع الصناديق من نفس النوع (مادة أو منتج)" });
             var kind = kinds[0];
             int? materialId = null;
             int? productId = null;
@@ -84,14 +84,14 @@ namespace neotonic.Controllers
             {
                 var mids = boxes.Select(b => b.MaterialId).Distinct().ToList();
                 if (mids.Count != 1 || mids[0] is null)
-                    return BadRequest(new { message = "All boxes must be of the same material" });
+                    return BadRequest(new { message = "All boxes must be of the same material|يجب أن تكون جميع الصناديق من نفس المادة" });
                 materialId = mids[0];
             }
             else
             {
                 var pids = boxes.Select(b => b.ProductId).Distinct().ToList();
                 if (pids.Count != 1 || pids[0] is null)
-                    return BadRequest(new { message = "All boxes must be of the same product" });
+                    return BadRequest(new { message = "All boxes must be of the same product|يجب أن تكون جميع الصناديق من نفس المنتج" });
                 productId = pids[0];
             }
 
@@ -136,7 +136,7 @@ namespace neotonic.Controllers
             catch (DbUpdateException ex) when (ex.InnerException is SqlException sqlEx && sqlEx.Number is 2601 or 2627)
             {
                 await tx.RollbackAsync();
-                return Conflict(new { message = "An accepting order with this number already exists" });
+                return Conflict(new { message = "An accepting order with this number already exists|أمر قبول بهذا الرقم موجود بالفعل" });
             }
             catch { await tx.RollbackAsync(); throw; }
         }
@@ -148,9 +148,9 @@ namespace neotonic.Controllers
         public async Task<IActionResult> MarkDone(int id)
         {
             var order = await _context.AcceptingOrders.FindAsync(id);
-            if (order is null) return NotFound(new { message = "Accepting order not found" });
+            if (order is null) return NotFound(new { message = "Accepting order not found|أمر القبول غير موجود" });
             if (order.Status != AcceptingOrderStatuses.New)
-                return Conflict(new { message = "Only New accepting orders can be marked as Done" });
+                return Conflict(new { message = "Only New accepting orders can be marked as Done|يمكن تعليم أوامر القبول الجديدة كمكتملة فقط" });
 
             order.Status = AcceptingOrderStatuses.Done;
             await _context.SaveChangesAsync();
@@ -171,9 +171,9 @@ namespace neotonic.Controllers
             var order = await _context.AcceptingOrders
                 .Include(o => o.Lines).ThenInclude(l => l.Uom)
                 .FirstOrDefaultAsync(o => o.Id == id);
-            if (order is null) return NotFound(new { message = "Accepting order not found" });
+            if (order is null) return NotFound(new { message = "Accepting order not found|أمر القبول غير موجود" });
             if (order.Status != AcceptingOrderStatuses.Done)
-                return Conflict(new { message = "Only Done accepting orders can be executed" });
+                return Conflict(new { message = "Only Done accepting orders can be executed|يمكن تنفيذ أوامر القبول المكتملة فقط" });
 
             // Strict scan match: scanned set == order line set
             var scanned = dto.ScannedUomIds.Distinct().ToList();
@@ -183,7 +183,7 @@ namespace neotonic.Controllers
             if (missing.Count > 0 || extra.Count > 0)
                 return BadRequest(new
                 {
-                    message = "Scanned UOMs do not match the order's UOMs exactly",
+                    message = "Scanned UOMs do not match the order's UOMs exactly|وحدات القياس الممسوحة لا تطابق وحدات قياس الأمر تماماً",
                     missing = missing,
                     extra = extra
                 });
@@ -193,7 +193,7 @@ namespace neotonic.Controllers
             var aLocation = await _context.Locations
                 .FirstOrDefaultAsync(l => l.InventoryId == order.InventoryId && l.Zone == InventoryZones.Accepted);
             if (qLocation is null || aLocation is null)
-                return Conflict(new { message = "Inventory is missing a quarantine or accepted zone" });
+                return Conflict(new { message = "Inventory is missing a quarantine or accepted zone|المخزون يفتقد منطقة حجر أو منطقة مقبول" });
 
             await using var tx = await _context.Database.BeginTransactionAsync();
             try
@@ -309,9 +309,9 @@ namespace neotonic.Controllers
             var order = await _context.AcceptingOrders
                 .Include(o => o.Lines)
                 .FirstOrDefaultAsync(o => o.Id == id);
-            if (order is null) return NotFound(new { message = "Accepting order not found" });
+            if (order is null) return NotFound(new { message = "Accepting order not found|أمر القبول غير موجود" });
             if (order.Status != AcceptingOrderStatuses.New)
-                return Conflict(new { message = "Only New accepting orders can be edited" });
+                return Conflict(new { message = "Only New accepting orders can be edited|يمكن تعديل أوامر القبول الجديدة فقط" });
 
             if (dto.OrderDate.HasValue) order.OrderDate = dto.OrderDate.Value;
 
@@ -328,7 +328,7 @@ namespace neotonic.Controllers
                 newLines = dto.Lines;
                 newLineUomIds = newLines.Select(l => l.UomId).ToList();
                 if (newLineUomIds.Distinct().Count() != newLineUomIds.Count)
-                    return BadRequest(new { message = "Duplicate UOM in lines" });
+                    return BadRequest(new { message = "Duplicate UOM in lines|وحدة قياس مكررة في السطور" });
             }
             else
             {
@@ -344,40 +344,40 @@ namespace neotonic.Controllers
             {
                 var inv = await _context.Inventories
                     .FirstOrDefaultAsync(i => i.Id == newInventoryId && i.IsActive);
-                if (inv is null) return BadRequest(new { message = "Inventory does not exist or is inactive" });
+                if (inv is null) return BadRequest(new { message = "Inventory does not exist or is inactive|المخزون غير موجود أو غير نشط" });
 
                 var qLocation = await _context.Locations
                     .FirstOrDefaultAsync(l => l.InventoryId == inv.Id && l.Zone == InventoryZones.Quarantine);
-                if (qLocation is null) return BadRequest(new { message = "Inventory has no quarantine zone" });
+                if (qLocation is null) return BadRequest(new { message = "Inventory has no quarantine zone|المخزون لا يحتوي على منطقة حجر" });
 
                 var boxes = await _context.UOMs
                     .Where(u => newLineUomIds.Contains(u.Id))
                     .ToListAsync();
                 if (boxes.Count != newLineUomIds.Count)
-                    return BadRequest(new { message = "One or more UOMs do not exist" });
+                    return BadRequest(new { message = "One or more UOMs do not exist|وحدة قياس واحدة أو أكثر غير موجودة" });
 
                 foreach (var line in newLines)
                 {
                     var box = boxes.First(b => b.Id == line.UomId);
                     if (box.LocationId != qLocation.Id)
-                        return BadRequest(new { message = $"Box {box.Barcode} is not in {inv.NameEn}'s quarantine zone" });
+                        return BadRequest(new { message = $"Box {box.Barcode} is not in {inv.NameEn}'s quarantine zone|الصندوق {box.Barcode} ليس في منطقة الحجر الخاصة بـ {inv.NameEn}" });
                     if (box.Quantity <= 0)
-                        return BadRequest(new { message = $"Box {box.Barcode} has zero quantity" });
+                        return BadRequest(new { message = $"Box {box.Barcode} has zero quantity|الصندوق {box.Barcode} كميته صفر" });
                     if (line.Quantity > box.Quantity)
-                        return BadRequest(new { message = $"Line quantity exceeds box quantity for {box.Barcode}" });
+                        return BadRequest(new { message = $"Line quantity exceeds box quantity for {box.Barcode}|كمية السطر تتجاوز كمية الصندوق {box.Barcode}" });
                 }
 
                 // Homogeneity check
                 var kinds = boxes.Select(b => b.Kind).Distinct().ToList();
                 if (kinds.Count > 1)
-                    return BadRequest(new { message = "All boxes must be the same kind (material or product)" });
+                    return BadRequest(new { message = "All boxes must be the same kind (material or product)|يجب أن تكون جميع الصناديق من نفس النوع (مادة أو منتج)" });
                 var kind = kinds[0];
                 order.Kind = kind;
                 if (kind == UOMKinds.Material)
                 {
                     var mids = boxes.Select(b => b.MaterialId).Distinct().ToList();
                     if (mids.Count != 1 || mids[0] is null)
-                        return BadRequest(new { message = "All boxes must be of the same material" });
+                        return BadRequest(new { message = "All boxes must be of the same material|يجب أن تكون جميع الصناديق من نفس المادة" });
                     order.MaterialId = mids[0];
                     order.ProductId = null;
                 }
@@ -385,7 +385,7 @@ namespace neotonic.Controllers
                 {
                     var pids = boxes.Select(b => b.ProductId).Distinct().ToList();
                     if (pids.Count != 1 || pids[0] is null)
-                        return BadRequest(new { message = "All boxes must be of the same product" });
+                        return BadRequest(new { message = "All boxes must be of the same product|يجب أن تكون جميع الصناديق من نفس المنتج" });
                     order.ProductId = pids[0];
                     order.MaterialId = null;
                 }
@@ -467,7 +467,7 @@ namespace neotonic.Controllers
         public async Task<IActionResult> GetOne(int id)
         {
             var exists = await _context.AcceptingOrders.AnyAsync(o => o.Id == id);
-            if (!exists) return NotFound(new { message = "Accepting order not found" });
+            if (!exists) return NotFound(new { message = "Accepting order not found|أمر القبول غير موجود" });
             return Ok(await ToResponseDto(id));
         }
 
@@ -476,7 +476,7 @@ namespace neotonic.Controllers
         public async Task<IActionResult> ChangeStatus(int id, DTOs.ChangeStatusDto dto)
         {
             var order = await _context.AcceptingOrders.FindAsync(id);
-            if (order is null) return NotFound(new { message = "Accepting order not found" });
+            if (order is null) return NotFound(new { message = "Accepting order not found|أمر القبول غير موجود" });
 
             order.IsActive = dto.IsActive;
             await _context.SaveChangesAsync();
@@ -485,7 +485,7 @@ namespace neotonic.Controllers
                 $"{(dto.IsActive ? "Activated" : "Deactivated")} accepting order '{order.Number}' (Id: {order.Id})",
                 HttpContext.Connection.RemoteIpAddress?.ToString());
 
-            return Ok(new { message = $"Accepting order {(dto.IsActive ? "activated" : "deactivated")} successfully" });
+            return Ok(new { message = $"Accepting order {(dto.IsActive ? "activated" : "deactivated")} successfully|أمر القبول {(dto.IsActive ? "تم تفعيله" : "تم تعطيله")} بنجاح" });
         }
 
         [Authorize(Roles = "Admin")]
@@ -493,9 +493,9 @@ namespace neotonic.Controllers
         public async Task<IActionResult> Delete(int id)
         {
             var order = await _context.AcceptingOrders.FindAsync(id);
-            if (order is null) return NotFound(new { message = "Accepting order not found" });
+            if (order is null) return NotFound(new { message = "Accepting order not found|أمر القبول غير موجود" });
             if (order.Status != AcceptingOrderStatuses.New)
-                return Conflict(new { message = "Only New accepting orders can be deleted" });
+                return Conflict(new { message = "Only New accepting orders can be deleted|يمكن حذف أوامر القبول الجديدة فقط" });
 
             _context.AcceptingOrders.Remove(order);
             try { await _context.SaveChangesAsync(); }
@@ -508,7 +508,7 @@ namespace neotonic.Controllers
                 $"Deleted accepting order '{order.Number}' (Id: {order.Id})",
                 HttpContext.Connection.RemoteIpAddress?.ToString());
 
-            return Ok(new { message = "Accepting order deleted successfully" });
+            return Ok(new { message = "Accepting order deleted successfully|تم حذف أمر القبول بنجاح" });
         }
 
         // ============================================================

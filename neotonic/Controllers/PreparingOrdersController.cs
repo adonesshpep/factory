@@ -1,4 +1,4 @@
-﻿using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
@@ -38,17 +38,17 @@ namespace neotonic.Controllers
                 .Include(p => p.StepType)
                 .FirstOrDefaultAsync(p => p.Id == dto.ProtocolId);
             if (protocol is null || !protocol.IsActive)
-                return BadRequest(new { message = "Protocol does not exist or is inactive" });
+                return BadRequest(new { message = "Protocol does not exist or is inactive|البروتوكول غير موجود أو غير نشط" });
             if (!PreparingStepType.Matches(protocol.StepType))
-                return BadRequest(new { message = "Protocol is not a preparing protocol" });
+                return BadRequest(new { message = "Protocol is not a preparing protocol|البروتوكول ليس بروتوكول تجهيز" });
 
             var material = await _context.Materials
                 .Include(m => m.MaterialType)
                 .FirstOrDefaultAsync(m => m.Id == dto.MaterialId);
             if (material is null || !material.IsActive)
-                return BadRequest(new { message = "Material does not exist or is inactive" });
+                return BadRequest(new { message = "Material does not exist or is inactive|المادة غير موجود أو غير نشط" });
             if (material.MaterialType.FlowId is null)
-                return BadRequest(new { message = "Material type has no flow configured" });
+                return BadRequest(new { message = "Material type has no flow configured|نوع المادة ليس لديه مسار مُعد" });
 
             var preparingInvId = InventoryIds.Preparing;
 
@@ -60,21 +60,21 @@ namespace neotonic.Controllers
 
             var toStep = steps.FirstOrDefault(s => s.Location.InventoryId == preparingInvId);
             if (toStep is null)
-                return BadRequest(new { message = "This material's flow does not include Preparing; it cannot have a preparing order" });
+                return BadRequest(new { message = "This material's flow does not include Preparing; it cannot have a preparing order|مسار هذه المادة لا يتضمن التجهيز؛ لا يمكن أن يكون لها أمر تجهيز" });
 
             var previousStep = steps.LastOrDefault(s => s.OrderIndex < toStep.OrderIndex);
             if (previousStep?.Location.InventoryId is null)
-                return BadRequest(new { message = "This material's flow starts in Preparing; it cannot have a preparing order" });
+                return BadRequest(new { message = "This material's flow starts in Preparing; it cannot have a preparing order|مسار هذه المادة يبدأ في التجهيز؛ لا يمكن أن يكون لها أمر تجهيز" });
 
             var fromLocation = await _context.Locations
                 .FirstOrDefaultAsync(l => l.InventoryId == previousStep.Location.InventoryId && l.Zone == InventoryZones.Accepted);
             if (fromLocation is null)
-                return BadRequest(new { message = "Source inventory has no Accepted zone" });
+                return BadRequest(new { message = "Source inventory has no Accepted zone|مخزون المصدر لا يحتوي على منطقة مقبول" });
 
             // First virtual step from the protocol.
             var protocolLocations = await _context.GetProtocolLocationsAsync(protocol.Id);
             if (protocolLocations.Count == 0)
-                return BadRequest(new { message = "Protocol has no steps with virtual locations configured" });
+                return BadRequest(new { message = "Protocol has no steps with virtual locations configured|البروتوكول لا يحتوي على خطوات بمواقع افتراضية مُعدة" });
 
             var firstVLocation = protocolLocations[0];
 
@@ -106,7 +106,7 @@ namespace neotonic.Controllers
             catch (DbUpdateException ex) when (ex.InnerException is SqlException sqlEx && sqlEx.Number is 2601 or 2627)
             {
                 await tx.RollbackAsync();
-                return Conflict(new { message = "A preparing order with this number already exists" });
+                return Conflict(new { message = "A preparing order with this number already exists|أمر تجهيز بهذا الرقم موجود بالفعل" });
             }
             catch (InvalidOperationException ex)
             {
@@ -122,7 +122,7 @@ namespace neotonic.Controllers
             var order = await _context.PreparingOrders
                 .Include(o => o.TransferOrder)
                 .FirstOrDefaultAsync(o => o.Id == id);
-            if (order is null) return NotFound(new { message = "Preparing order not found" });
+            if (order is null) return NotFound(new { message = "Preparing order not found|أمر التجهيز غير موجود" });
 
             if (!string.IsNullOrWhiteSpace(dto.Number)) order.Number = dto.Number.Trim();
             if (dto.OrderDate.HasValue) order.OrderDate = dto.OrderDate.Value;
@@ -135,16 +135,16 @@ namespace neotonic.Controllers
                     .Include(p => p.StepType)
                     .FirstOrDefaultAsync(p => p.Id == dto.ProtocolId.Value);
                 if (protocol is null || !protocol.IsActive)
-                    return BadRequest(new { message = "Protocol does not exist or is inactive" });
+                    return BadRequest(new { message = "Protocol does not exist or is inactive|البروتوكول غير موجود أو غير نشط" });
                 if (!PreparingStepType.Matches(protocol.StepType))
-                    return BadRequest(new { message = "Protocol is not a preparing protocol" });
+                    return BadRequest(new { message = "Protocol is not a preparing protocol|البروتوكول ليس بروتوكول تجهيز" });
                 order.ProtocolId = protocol.Id;
             }
 
             try { await _context.SaveChangesAsync(); }
             catch (DbUpdateException ex) when (ex.InnerException is SqlException sqlEx && sqlEx.Number is 2601 or 2627)
             {
-                return Conflict(new { message = "A preparing order with this number already exists" });
+                return Conflict(new { message = "A preparing order with this number already exists|أمر تجهيز بهذا الرقم موجود بالفعل" });
             }
 
             await _audit.LogAsync(User, "UpdatePreparingOrder",
@@ -159,8 +159,8 @@ namespace neotonic.Controllers
         public async Task<IActionResult> SetLines(int id, SetTransferLinesDto dto)
         {
             var order = await _context.PreparingOrders.FirstOrDefaultAsync(o => o.Id == id);
-            if (order is null) return NotFound(new { message = "Preparing order not found" });
-            if (order.TransferOrderId is null) return BadRequest(new { message = "Order has no transfer order" });
+            if (order is null) return NotFound(new { message = "Preparing order not found|أمر التجهيز غير موجود" });
+            if (order.TransferOrderId is null) return BadRequest(new { message = "Order has no transfer order|الأمر لا يحتوي على أمر تحويل" });
 
             try
             {
@@ -181,7 +181,7 @@ namespace neotonic.Controllers
         public async Task<IActionResult> MarkDone(int id)
         {
             var order = await _context.PreparingOrders.FirstOrDefaultAsync(o => o.Id == id);
-            if (order is null || order.TransferOrderId is null) return NotFound(new { message = "Preparing order not found" });
+            if (order is null || order.TransferOrderId is null) return NotFound(new { message = "Preparing order not found|أمر التجهيز غير موجود" });
 
             try { await _transfer.MarkDoneAsync(order.TransferOrderId.Value); }
             catch (InvalidOperationException ex) { return BadRequest(new { message = ex.Message }); }
@@ -205,7 +205,7 @@ namespace neotonic.Controllers
         public async Task<IActionResult> Cancel(int id)
         {
             var order = await _context.PreparingOrders.FirstOrDefaultAsync(o => o.Id == id);
-            if (order is null || order.TransferOrderId is null) return NotFound(new { message = "Preparing order not found" });
+            if (order is null || order.TransferOrderId is null) return NotFound(new { message = "Preparing order not found|أمر التجهيز غير موجود" });
 
             try { await _transfer.CancelAsync(order.TransferOrderId.Value); }
             catch (InvalidOperationException ex) { return BadRequest(new { message = ex.Message }); }
@@ -223,18 +223,18 @@ namespace neotonic.Controllers
         {
             var order = await _context.PreparingOrders.FirstOrDefaultAsync(o => o.Id == id);
             if (order is null || order.TransferOrderId is null)
-                return NotFound(new { message = "Preparing order not found" });
+                return NotFound(new { message = "Preparing order not found|أمر التجهيز غير موجود" });
 
             var transfer = await _context.TransferOrders
                 .Include(t => t.Lines).ThenInclude(l => l.Uom)
                 .FirstOrDefaultAsync(t => t.Id == order.TransferOrderId.Value);
-            if (transfer is null) return NotFound(new { message = "Transfer order not found" });
+            if (transfer is null) return NotFound(new { message = "Transfer order not found|أمر التحويل غير موجود" });
             if (transfer.Status != TransferOrderStatuses.Done)
-                return BadRequest(new { message = "Only a Done transfer order can be finished" });
+                return BadRequest(new { message = "Only a Done transfer order can be finished|يمكن إنهاء أمر التحويل المكتمل فقط" });
 
             var scanned = dto.ScannedUomIds.Distinct().ToList();
             if (scanned.Count == 0)
-                return BadRequest(new { message = "No boxes were scanned" });
+                return BadRequest(new { message = "No boxes were scanned|لم يتم مسح أي صناديق" });
 
             // Strict match — the scanned UOMs must equal the lines set at creation.
             var lineUoms = transfer.Lines.Select(l => l.UomId).ToList();
@@ -243,7 +243,7 @@ namespace neotonic.Controllers
             if (missing.Count > 0 || extra.Count > 0)
                 return BadRequest(new
                 {
-                    message = "Scanned UOMs do not match the preparing order's UOMs exactly",
+                    message = "Scanned UOMs do not match the preparing order's UOMs exactly|وحدات القياس الممسوحة لا تطابق وحدات قياس أمر التجهيز تماماً",
                     missing = missing,
                     extra = extra
                 });
@@ -268,29 +268,29 @@ namespace neotonic.Controllers
         //{
         //    var order = await _context.PreparingOrders.FirstOrDefaultAsync(o => o.Id == id);
         //    if (order is null || order.TransferOrderId is null)
-        //        return NotFound(new { message = "Preparing order not found" });
+        //        return NotFound(new { message = "Preparing order not found|أمر التجهيز غير موجود" });
 
         //    var transfer = await _context.TransferOrders
         //        .Include(t => t.Lines).ThenInclude(l => l.Uom)
         //        .FirstOrDefaultAsync(t => t.Id == order.TransferOrderId.Value);
-        //    if (transfer is null) return NotFound(new { message = "Transfer order not found" });
+        //    if (transfer is null) return NotFound(new { message = "Transfer order not found|أمر التحويل غير موجود" });
         //    if (transfer.Status != TransferOrderStatuses.Done)
-        //        return BadRequest(new { message = "Only a Done transfer order can be finished" });
+        //        return BadRequest(new { message = "Only a Done transfer order can be finished|يمكن إنهاء أمر التحويل المكتمل فقط" });
 
         //    var scanned = dto.ScannedUomIds.Distinct().ToList();
         //    if (scanned.Count == 0)
-        //        return BadRequest(new { message = "No boxes were scanned" });
+        //        return BadRequest(new { message = "No boxes were scanned|لم يتم مسح أي صناديق" });
 
         //    var existingOrigins = new List<(int LineId, UomOrigin Origin)>();
         //    foreach (var line in transfer.Lines)
         //    {
         //        var origin = await _context.GetAsync(line.UomId);
         //        if (origin is null)
-        //            return BadRequest(new { message = $"Could not resolve origin for box {line.Uom.Barcode}" });
+        //            return BadRequest(new { message = $"Could not resolve origin for box {line.Uom.Barcode}|تعذر تحديد أصل الصندوق {line.Uom.Barcode}" });
         //        existingOrigins.Add((line.Id, origin));
         //    }
         //    if (existingOrigins.Count == 0)
-        //        return BadRequest(new { message = "Order has no lines to compare against" });
+        //        return BadRequest(new { message = "Order has no lines to compare against|الأمر لا يحتوي على سطور للمقارنة" });
 
         //    var acceptedLineIds = new HashSet<int>();
         //    var newLineUoms = new List<(int UomId, decimal Quantity)>();
@@ -302,11 +302,11 @@ namespace neotonic.Controllers
 
         //        var box = await _context.UOMs.FirstOrDefaultAsync(u => u.Id == uomId);
         //        if (box is null)
-        //            return BadRequest(new { message = $"Box {uomId} does not exist" });
+        //            return BadRequest(new { message = $"Box {uomId} does not exist|الصندوق {uomId} غير موجود" });
 
         //        var origin = await _context.GetAsync(uomId);
         //        if (origin is null)
-        //            return BadRequest(new { message = $"Could not resolve origin for box {box.Barcode}" });
+        //            return BadRequest(new { message = $"Could not resolve origin for box {box.Barcode}|تعذر تحديد أصل الصندوق {box.Barcode}" });
 
         //        var matches = existingOrigins.Any(e =>
         //            e.Origin.SupplierId == origin.SupplierId
@@ -314,7 +314,7 @@ namespace neotonic.Controllers
         //            && e.Origin.MaterialId == origin.MaterialId);
 
         //        if (!matches)
-        //            return BadRequest(new { message = $"Box {box.Barcode} does not match the supplier/memo/material of any line on this order" });
+        //            return BadRequest(new { message = $"Box {box.Barcode} does not match the supplier/memo/material of any line on this order|الصندوق {box.Barcode} لا يطابق المورد/المذكرة/المادة لأي سطر في هذا الأمر" });
 
         //        newLineUoms.Add((uomId, box.Quantity));
         //    }
@@ -343,7 +343,7 @@ namespace neotonic.Controllers
         public async Task<IActionResult> Candidates(int id)
         {
             var order = await _context.PreparingOrders.FirstOrDefaultAsync(o => o.Id == id);
-            if (order is null || order.TransferOrderId is null) return NotFound(new { message = "Preparing order not found" });
+            if (order is null || order.TransferOrderId is null) return NotFound(new { message = "Preparing order not found|أمر التجهيز غير موجود" });
             return Ok(await _transfer.GetCandidatesAsync(order.TransferOrderId.Value));
         }
 
@@ -377,7 +377,7 @@ namespace neotonic.Controllers
         public async Task<IActionResult> GetOne(int id)
         {
             var exists = await _context.PreparingOrders.AnyAsync(o => o.Id == id);
-            if (!exists) return NotFound(new { message = "Preparing order not found" });
+            if (!exists) return NotFound(new { message = "Preparing order not found|أمر التجهيز غير موجود" });
             return Ok(await ToResponseDto(id));
         }
 
@@ -386,7 +386,7 @@ namespace neotonic.Controllers
         public async Task<IActionResult> ChangeStatus(int id, ChangeStatusDto dto)
         {
             var order = await _context.PreparingOrders.FindAsync(id);
-            if (order is null) return NotFound(new { message = "Preparing order not found" });
+            if (order is null) return NotFound(new { message = "Preparing order not found|أمر التجهيز غير موجود" });
 
             order.IsActive = dto.IsActive;
             await _context.SaveChangesAsync();
@@ -395,7 +395,7 @@ namespace neotonic.Controllers
                 $"{(dto.IsActive ? "Activated" : "Deactivated")} preparing order '{order.Number}' (Id: {order.Id})",
                 HttpContext.Connection.RemoteIpAddress?.ToString());
 
-            return Ok(new { message = $"Preparing order {(dto.IsActive ? "activated" : "deactivated")} successfully" });
+            return Ok(new { message = $"Preparing order {(dto.IsActive ? "activated" : "deactivated")} successfully|أمر التجهيز {(dto.IsActive ? "تم تفعيله" : "تم تعطيله")} بنجاح" });
         }
 
         [Authorize(Roles = "Admin")]
@@ -405,11 +405,11 @@ namespace neotonic.Controllers
             var order = await _context.PreparingOrders
                 .Include(o => o.TransferOrder)
                 .FirstOrDefaultAsync(o => o.Id == id);
-            if (order is null) return NotFound(new { message = "Preparing order not found" });
+            if (order is null) return NotFound(new { message = "Preparing order not found|أمر التجهيز غير موجود" });
 
             if (order.TransferOrder is not null
                 && order.TransferOrder.Status is not (TransferOrderStatuses.New or TransferOrderStatuses.Cancelled))
-                return Conflict(new { message = "Cannot delete: transfer order has already been Done or Executed" });
+                return Conflict(new { message = "Cannot delete: transfer order has already been Done or Executed|لا يمكن الحذف: أمر التحويل تم بالفعل أو نُفّذ" });
 
             _context.PreparingOrders.Remove(order);
             if (order.TransferOrder is not null) _context.TransferOrders.Remove(order.TransferOrder);
@@ -425,7 +425,7 @@ namespace neotonic.Controllers
                 $"Deleted preparing order '{order.Number}' (Id: {order.Id})",
                 HttpContext.Connection.RemoteIpAddress?.ToString());
 
-            return Ok(new { message = "Preparing order deleted successfully" });
+            return Ok(new { message = "Preparing order deleted successfully|تم حذف أمر التجهيز بنجاح" });
         }
 
         // ---------------------------------------------------------------
@@ -595,33 +595,33 @@ namespace neotonic.Controllers
         //    Func<PreparingOrder, UOM, StockMove, string, Task> writeReportAsync)
         //{
         //    var order = await _context.PreparingOrders.FirstOrDefaultAsync(o => o.Id == preparingOrderId);
-        //    if (order is null) return NotFound(new { message = "Preparing order not found" });
-        //    if (order.CompletedAt.HasValue) return BadRequest(new { message = "Preparing order is already completed" });
+        //    if (order is null) return NotFound(new { message = "Preparing order not found|أمر التجهيز غير موجود" });
+        //    if (order.CompletedAt.HasValue) return BadRequest(new { message = "Preparing order is already completed|أمر التجهيز مكتمل بالفعل" });
 
         //    var box = await _context.UOMs.FirstOrDefaultAsync(u => u.Id == uomId);
-        //    if (box is null) return NotFound(new { message = "Box not found" });
+        //    if (box is null) return NotFound(new { message = "Box not found|Box غير موجود" });
         //    if (box.LocationId != expectedCurrentLocationId)
-        //        return Conflict(new { message = $"Box is not in the {stepNameEn} step" });
+        //        return Conflict(new { message = $"Box is not in the {stepNameEn} step|الصندوق ليس في خطوة {stepNameEn}" });
         //    if (beforeWeight != box.Quantity)
-        //        return BadRequest(new { message = $"Before weight {beforeWeight} does not match box quantity {box.Quantity}" });
+        //        return BadRequest(new { message = $"Before weight {beforeWeight} does not match box quantity {box.Quantity}|الوزن قبل {beforeWeight} لا يطابق كمية الصندوق {box.Quantity}" });
         //    if (afterWeight > beforeWeight)
-        //        return BadRequest(new { message = "After weight cannot exceed before weight" });
+        //        return BadRequest(new { message = "After weight cannot exceed before weight|لا يمكن أن يتجاوز وزن ما بعد عن وزن ما قبل" });
 
         //    var computedLoss = ComputeLoss(beforeWeight, afterWeight);
         //    var clientLoss = Math.Round(lossPercentageFromClient, 2);
         //    if (clientLoss != computedLoss)
-        //        return BadRequest(new { message = $"Loss percentage {clientLoss} does not match computed {computedLoss}" });
+        //        return BadRequest(new { message = $"Loss percentage {clientLoss} does not match computed {computedLoss}|نسبة الفاقد {clientLoss} لا تطابق النسبة المحسوبة {computedLoss}" });
 
         //    var protocolLocations = await _context.GetProtocolLocationsAsync(order.ProtocolId);
         //    if (protocolLocations.Count == 0)
-        //        return BadRequest(new { message = "Protocol has no steps configured" });
+        //        return BadRequest(new { message = "Protocol has no steps configured|البروتوكول لا يحتوي على خطوات مُعدة" });
 
         //    int nextLocationId;
         //    bool isLastStep;
         //    try
         //    {
         //        var idx = PreparingStepResolver.GetCurrentStepIndex(protocolLocations, expectedCurrentLocationId);
-        //        if (idx < 0) return BadRequest(new { message = "Current step is not part of this protocol" });
+        //        if (idx < 0) return BadRequest(new { message = "Current step is not part of this protocol|الخطوة الحالية ليست جزءاً من هذا البروتوكول" });
         //        isLastStep = idx == protocolLocations.Count - 1;
         //        nextLocationId = await _context.GetNextDestinationAsync(protocolLocations, expectedCurrentLocationId);
         //    }
@@ -697,33 +697,33 @@ namespace neotonic.Controllers
     Func<PreparingOrder, UOM, StockMove, string, Task> writeReportAsync)
         {
             var order = await _context.PreparingOrders.FirstOrDefaultAsync(o => o.Id == preparingOrderId);
-            if (order is null) return NotFound(new { message = "Preparing order not found" });
-            if (order.CompletedAt.HasValue) return BadRequest(new { message = "Preparing order is already completed" });
+            if (order is null) return NotFound(new { message = "Preparing order not found|أمر التجهيز غير موجود" });
+            if (order.CompletedAt.HasValue) return BadRequest(new { message = "Preparing order is already completed|أمر التجهيز مكتمل بالفعل" });
 
             var box = await _context.UOMs.FirstOrDefaultAsync(u => u.Id == uomId);
-            if (box is null) return NotFound(new { message = "Box not found" });
+            if (box is null) return NotFound(new { message = "Box not found|Box غير موجود" });
             if (box.LocationId != expectedCurrentLocationId)
-                return Conflict(new { message = $"Box is not in the {stepNameEn} step" });
+                return Conflict(new { message = $"Box is not in the {stepNameEn} step|الصندوق ليس في خطوة {stepNameEn}" });
             if (beforeWeight != box.Quantity)
-                return BadRequest(new { message = $"Before weight {beforeWeight} does not match box quantity {box.Quantity}" });
+                return BadRequest(new { message = $"Before weight {beforeWeight} does not match box quantity {box.Quantity}|الوزن قبل {beforeWeight} لا يطابق كمية الصندوق {box.Quantity}" });
             if (afterWeight > beforeWeight)
-                return BadRequest(new { message = "After weight cannot exceed before weight" });
+                return BadRequest(new { message = "After weight cannot exceed before weight|لا يمكن أن يتجاوز وزن ما بعد عن وزن ما قبل" });
 
             var computedLoss = ComputeLoss(beforeWeight, afterWeight);
             var clientLoss = Math.Round(lossPercentageFromClient, 2);
             if (clientLoss != computedLoss)
-                return BadRequest(new { message = $"Loss percentage {clientLoss} does not match computed {computedLoss}" });
+                return BadRequest(new { message = $"Loss percentage {clientLoss} does not match computed {computedLoss}|نسبة الفاقد {clientLoss} لا تطابق النسبة المحسوبة {computedLoss}" });
 
             var protocolLocations = await _context.GetProtocolLocationsAsync(order.ProtocolId);
             if (protocolLocations.Count == 0)
-                return BadRequest(new { message = "Protocol has no steps configured" });
+                return BadRequest(new { message = "Protocol has no steps configured|البروتوكول لا يحتوي على خطوات مُعدة" });
 
             int nextLocationId;
             bool isLastStep;
             try
             {
                 var idx = PreparingStepResolver.GetCurrentStepIndex(protocolLocations, expectedCurrentLocationId);
-                if (idx < 0) return BadRequest(new { message = "Current step is not part of this protocol" });
+                if (idx < 0) return BadRequest(new { message = "Current step is not part of this protocol|الخطوة الحالية ليست جزءاً من هذا البروتوكول" });
                 isLastStep = idx == protocolLocations.Count - 1;
                 nextLocationId = await _context.GetNextDestinationAsync(protocolLocations, expectedCurrentLocationId);
             }

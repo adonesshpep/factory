@@ -1,4 +1,4 @@
-﻿using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Data.SqlClient;
@@ -34,7 +34,7 @@ namespace neotonic.Controllers
         {
             if (!BilingualFieldResolver.TryResolve(dto.NameEn, dto.NameAr, out var enName, out var arName))
             {
-                return BadRequest(new { message = "At least one of EnName or ArName must be provided" });
+                return BadRequest(new { message = "At least one of EnName or ArName must be provided|يجب توفير الاسم بالإنجليزية أو بالعربية على الأقل" });
             }
 
             var category = new Category
@@ -49,7 +49,7 @@ namespace neotonic.Controllers
             }
             catch(DbUpdateException ex) when (ex.InnerException is SqlException sqlEx && sqlEx.Number is 2601 or 2627)
             {
-                return Conflict(new { message = "A category with this name already exists" });
+                return Conflict(new { message = "A category with this name already exists|فئة بهذا الاسم موجودة بالفعل" });
             }
             await _auditLogService.LogAsync(
     User,
@@ -65,12 +65,12 @@ namespace neotonic.Controllers
             if (string.IsNullOrWhiteSpace(dto.NameAr)) dto.NameAr = null;
             if (dto.NameEn == null && dto.NameAr == null)
             {
-                return BadRequest(new { message = "At least one of EnName or ArName must be provided" });
+                return BadRequest(new { message = "At least one of EnName or ArName must be provided|يجب توفير الاسم بالإنجليزية أو بالعربية على الأقل" });
             }
             var category = await _context.Categories.FindAsync(id);
             if (category == null)
             {
-                return NotFound(new { message = "Category not found" });
+                return NotFound(new { message = "Category not found|الفئة غير موجود" });
             }
             var oldEname = category.NameEn;
             var oldAname = category.NameAr;
@@ -88,7 +88,7 @@ namespace neotonic.Controllers
             }
             catch(DbUpdateException ex) when (ex.InnerException is SqlException sqlEx && sqlEx.Number is 2601 or 2627)
             {
-                return Conflict(new { message = "A category with this name already exists" });
+                return Conflict(new { message = "A category with this name already exists|فئة بهذا الاسم موجودة بالفعل" });
             }
             await _auditLogService.LogAsync(
     User,
@@ -137,7 +137,7 @@ namespace neotonic.Controllers
             var category = await _context.Categories.FindAsync(id);
             if (category == null)
             {
-                return NotFound(new { message = "Category not found" });
+                return NotFound(new { message = "Category not found|الفئة غير موجود" });
             }
             _context.Categories.Remove(category);
 
@@ -158,7 +158,7 @@ namespace neotonic.Controllers
                 $"Deleted category '{category.NameEn}' / '{category.NameAr}' (Id: {category.Id})",
                 HttpContext.Connection.RemoteIpAddress?.ToString());
 
-            return Ok(new { message = "Category deleted successfully" });
+            return Ok(new { message = "Category deleted successfully|تم حذف الفئة بنجاح" });
         }
         [Authorize(Roles = "Admin")]
         [HttpPut("status/{id}")]
@@ -167,7 +167,7 @@ namespace neotonic.Controllers
             var category = await _context.Categories.FindAsync(id);
             if (category == null)
             {
-                return NotFound(new { message = "Category not found" });
+                return NotFound(new { message = "Category not found|الفئة غير موجود" });
             }
 
             category.IsActive = dto.IsActive;
@@ -178,7 +178,7 @@ namespace neotonic.Controllers
      $"{(dto.IsActive ? "Activated" : "Deactivated")} category '{category.NameEn}' / '{category.NameAr}' (Id: {category.Id})",
      HttpContext.Connection.RemoteIpAddress?.ToString());
 
-            return Ok(new { message = $"Category {(dto.IsActive ? "activated" : "deactivated")} successfully" });
+            return Ok(new { message = $"Category {(dto.IsActive ? "activated" : "deactivated")} successfully|الفئة {(dto.IsActive ? "تم تفعيله" : "تم تعطيله")} بنجاح" });
         }
 
     }

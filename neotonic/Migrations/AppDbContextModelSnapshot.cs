@@ -23,6 +23,8 @@ namespace neotonic.Migrations
 
             modelBuilder.HasSequence("accepting_order_number_seq");
 
+            modelBuilder.HasSequence("customer_return_order_number_seq");
+
             modelBuilder.HasSequence("filling_certificate_number_seq");
 
             modelBuilder.HasSequence("filling_order_number_seq");
@@ -1057,6 +1059,54 @@ namespace neotonic.Migrations
                         .IsUnique();
 
                     b.ToTable("contract_reviews");
+                });
+
+            modelBuilder.Entity("neotonic.Models.CustomerReturnOrder", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("bit")
+                        .HasColumnName("is_active");
+
+                    b.Property<int>("MemoOutId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Notes")
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)")
+                        .HasColumnName("notes");
+
+                    b.Property<long>("Number")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasColumnName("number")
+                        .HasDefaultValueSql("NEXT VALUE FOR customer_return_order_number_seq");
+
+                    b.Property<DateTime>("OrderDate")
+                        .HasColumnType("datetime2")
+                        .HasColumnName("order_date");
+
+                    b.Property<int?>("TransferOrderId")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("MemoOutId");
+
+                    b.HasIndex("TransferOrderId")
+                        .IsUnique()
+                        .HasDatabaseName("ix_customer_return_orders_transfer_order")
+                        .HasFilter("[TransferOrderId] IS NOT NULL");
+
+                    b.HasIndex(new[] { "Number" }, "ix_customer_return_orders_number")
+                        .IsUnique();
+
+                    b.ToTable("customer_return_orders");
                 });
 
             modelBuilder.Entity("neotonic.Models.Department", b =>
@@ -5312,6 +5362,24 @@ namespace neotonic.Migrations
                     b.Navigation("RFQ");
 
                     b.Navigation("Supplier");
+                });
+
+            modelBuilder.Entity("neotonic.Models.CustomerReturnOrder", b =>
+                {
+                    b.HasOne("neotonic.Models.MemoOut", "MemoOut")
+                        .WithMany()
+                        .HasForeignKey("MemoOutId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("neotonic.Models.TransferOrder", "TransferOrder")
+                        .WithOne()
+                        .HasForeignKey("neotonic.Models.CustomerReturnOrder", "TransferOrderId")
+                        .OnDelete(DeleteBehavior.Cascade);
+
+                    b.Navigation("MemoOut");
+
+                    b.Navigation("TransferOrder");
                 });
 
             modelBuilder.Entity("neotonic.Models.DryingReport", b =>

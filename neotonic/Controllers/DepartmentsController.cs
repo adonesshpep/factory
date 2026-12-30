@@ -1,4 +1,4 @@
-﻿using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Data.SqlClient;
@@ -35,7 +35,7 @@ namespace neotonic.Controllers
 
             if (!BilingualFieldResolver.TryResolve(nameEn, nameAr, out var resolvedEn, out var resolvedAr))
             {
-                return BadRequest(new { message = "At least one of English Name or Arabic Name must be provided" });
+                return BadRequest(new { message = "At least one of English Name or Arabic Name must be provided|يجب توفير الاسم بالإنجليزية أو بالعربية على الأقل" });
             }
 
             var department = new Department
@@ -52,7 +52,7 @@ namespace neotonic.Controllers
             }
             catch (DbUpdateException ex) when (ex.InnerException is SqlException sqlEx && sqlEx.Number is 2601 or 2627)
             {
-                return Conflict(new { message = $"A department with this {FieldFromIndex(sqlEx.Message)} already exists" });
+                return Conflict(new { message = $"A department with this {FieldFromIndex(sqlEx.Message)} already exists|القسم بهذا هذا الحقل موجود بالفعل" });
             }
 
             await _auditLogService.LogAsync(
@@ -77,7 +77,7 @@ namespace neotonic.Controllers
             var department = await _context.Departments.FindAsync(id);
             if (department is null)
             {
-                return NotFound(new { message = "Department not found" });
+                return NotFound(new { message = "Department not found|القسم غير موجود" });
             }
 
             if (!string.IsNullOrWhiteSpace(dto.DepartmentNumber))
@@ -94,7 +94,7 @@ namespace neotonic.Controllers
             }
             catch (DbUpdateException ex) when (ex.InnerException is SqlException sqlEx && sqlEx.Number is 2601 or 2627)
             {
-                return Conflict(new { message = $"A department with this {FieldFromIndex(sqlEx.Message)} already exists" });
+                return Conflict(new { message = $"A department with this {FieldFromIndex(sqlEx.Message)} already exists|القسم بهذا هذا الحقل موجود بالفعل" });
             }
 
             await _auditLogService.LogAsync(
@@ -151,7 +151,7 @@ namespace neotonic.Controllers
             var department = await _context.Departments.FindAsync(id);
             if (department is null)
             {
-                return NotFound(new { message = "Department not found" });
+                return NotFound(new { message = "Department not found|القسم غير موجود" });
             }
 
             department.IsActive = dto.IsActive;
@@ -163,7 +163,7 @@ namespace neotonic.Controllers
                 $"{(dto.IsActive ? "Activated" : "Deactivated")} department '{department.NameEn}' / '{department.NameAr}' (Id: {department.Id})",
                 HttpContext.Connection.RemoteIpAddress?.ToString());
 
-            return Ok(new { message = $"Department {(dto.IsActive ? "activated" : "deactivated")} successfully" });
+            return Ok(new { message = $"Department {(dto.IsActive ? "activated" : "deactivated")} successfully|القسم {(dto.IsActive ? "تم تفعيله" : "تم تعطيله")} بنجاح" });
         }
 
         [Authorize(Roles = "Admin")]
@@ -173,7 +173,7 @@ namespace neotonic.Controllers
             var department = await _context.Departments.FindAsync(id);
             if (department is null)
             {
-                return NotFound(new { message = "Department not found" });
+                return NotFound(new { message = "Department not found|القسم غير موجود" });
             }
 
             _context.Departments.Remove(department);
@@ -194,7 +194,7 @@ namespace neotonic.Controllers
                 $"Deleted department '{department.NameEn}' / '{department.NameAr}' (Id: {department.Id}, Number: {department.DepartmentNumber})",
                 HttpContext.Connection.RemoteIpAddress?.ToString());
 
-            return Ok(new { message = "Department deleted successfully" });
+            return Ok(new { message = "Department deleted successfully|تم حذف القسم بنجاح" });
         }
 
         private static string FieldFromIndex(string sqlMessage) =>

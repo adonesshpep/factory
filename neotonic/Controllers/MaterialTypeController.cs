@@ -1,4 +1,4 @@
-﻿using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Data.SqlClient;
@@ -30,7 +30,7 @@ namespace neotonic.Controllers
         {
             if (!BilingualFieldResolver.TryResolve(dto.NameEn, dto.NameAr, out var Nameen, out var Namear))
             {
-                return BadRequest(new { message = "At least one of English Name or Arabic Name must be provided" });
+                return BadRequest(new { message = "At least one of English Name or Arabic Name must be provided|يجب توفير الاسم بالإنجليزية أو بالعربية على الأقل" });
             }
 
             var type = new MaterialType
@@ -45,7 +45,7 @@ namespace neotonic.Controllers
             }
             catch (DbUpdateException ex) when (ex.InnerException is SqlException sqlEx && sqlEx.Number is 2601 or 2627)
             {
-                return Conflict(new { message = "A material type with this name already exists" });
+                return Conflict(new { message = "A material type with this name already exists|نوع مادة بهذا الاسم موجود بالفعل" });
             }
             await _auditLogService.LogAsync(
     User,
@@ -61,12 +61,12 @@ namespace neotonic.Controllers
             if (string.IsNullOrWhiteSpace(dto.NameAr)) dto.NameAr = null;
             if (dto.NameEn == null && dto.NameAr == null)
             {
-                return BadRequest(new { message = "At least one of English Name or Arabic Name must be provided" });
+                return BadRequest(new { message = "At least one of English Name or Arabic Name must be provided|يجب توفير الاسم بالإنجليزية أو بالعربية على الأقل" });
             }
             var type = await _context.MaterialTypes.FindAsync(id);
             if (type == null)
             {
-                return NotFound(new { message = "Material Type not found" });
+                return NotFound(new { message = "Material Type not found|نوع المادة غير موجود" });
             }
             var oldEname = type.NameEn;
             var oldAname = type.NameAr;
@@ -84,7 +84,7 @@ namespace neotonic.Controllers
             }
             catch (DbUpdateException ex) when (ex.InnerException is SqlException sqlEx && sqlEx.Number is 2601 or 2627)
             {
-                return Conflict(new { message = "A Material Type with this name already exists" });
+                return Conflict(new { message = "A Material Type with this name already exists|نوع مادة بهذا الاسم موجود بالفعل" });
             }
             await _auditLogService.LogAsync(
     User,
@@ -132,7 +132,7 @@ namespace neotonic.Controllers
             var type = await _context.MaterialTypes.FindAsync(id);
             if (type == null)
             {
-                return NotFound(new { message = "Material Type not found" });
+                return NotFound(new { message = "Material Type not found|نوع المادة غير موجود" });
             }
             _context.MaterialTypes.Remove(type);
 
@@ -152,7 +152,7 @@ namespace neotonic.Controllers
     "DeleteMaterialType",
     $"Deleted material type '{type.NameEn}' / '{type.NameAr}' (Id: {type.Id})",
     HttpContext.Connection.RemoteIpAddress?.ToString());
-            return Ok(new { message = "Material Type deleted successfully" });
+            return Ok(new { message = "Material Type deleted successfully|تم حذف نوع المادة بنجاح" });
         }
         [Authorize(Roles = "Admin")]
         [HttpPut("status/{id}")]
@@ -161,7 +161,7 @@ namespace neotonic.Controllers
             var type = await _context.MaterialTypes.FindAsync(id);
             if (type == null)
             {
-                return NotFound(new { message = "Material Type not found" });
+                return NotFound(new { message = "Material Type not found|نوع المادة غير موجود" });
             }
 
             type.IsActive = dto.IsActive;
@@ -172,7 +172,7 @@ namespace neotonic.Controllers
      $"{(dto.IsActive ? "Activated" : "Deactivated")} material type '{type.NameEn}' / '{type.NameAr}' (Id: {type.Id})",
      HttpContext.Connection.RemoteIpAddress?.ToString());
 
-            return Ok(new { message = $"Material Type {(dto.IsActive ? "activated" : "deactivated")} successfully" });
+            return Ok(new { message = $"Material Type {(dto.IsActive ? "activated" : "deactivated")} successfully|نوع المادة {(dto.IsActive ? "تم تفعيله" : "تم تعطيله")} بنجاح" });
         }
 
     }

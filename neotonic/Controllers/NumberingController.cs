@@ -1,4 +1,4 @@
-﻿using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using neotonic.Models;
@@ -30,7 +30,7 @@ namespace neotonic.Controllers
         public async Task<IActionResult> Next([FromQuery] NumberingEntities? entity)
         {
             if (entity is null)
-                return BadRequest(new { message = "entity is required" });
+                return BadRequest(new { message = "entity is required|الكيان مطلوب" });
 
             object? next = entity.Value switch
             {
@@ -53,6 +53,8 @@ namespace neotonic.Controllers
                     (await _context.TechnicalWorkOrders.Select(x => (long?)x.Number).MaxAsync() ?? 0L) + 1,
                 NumberingEntities.ManufacturingCertificate =>
                     (await _context.ManufacturingCertificates.Select(x => (long?)x.Number).MaxAsync() ?? 0L) + 1,
+                NumberingEntities.CustomerReturnOrder =>
+                    (await _context.CustomerReturnOrders.Select(x => (long?)x.Number).MaxAsync() ?? 0L) + 1,
 
                 // ---- string-typed entities ----
                 NumberingEntities.PreparingOrder =>
@@ -80,11 +82,12 @@ namespace neotonic.Controllers
                         .Where(s => s.SampleType == SampleTypes.Supplier)
                         .Select(s => s.Number)),
 
+
                 _ => null
             };
 
             if (next is null)
-                return BadRequest(new { message = $"Unsupported entity: {entity.Value}" });
+                return BadRequest(new { message = $"Unsupported entity: {entity.Value}|كيان غير مدعوم: {entity.Value}" });
 
             return Ok(new
             {

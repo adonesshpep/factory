@@ -1,4 +1,4 @@
-﻿using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
@@ -33,9 +33,9 @@ namespace neotonic.Controllers
                 .Include(l => l.Inventory)
                 .FirstOrDefaultAsync(l => l.Id == dto.LocationId);
             if (location is null || !location.IsActive)
-                return BadRequest(new { message = "Location does not exist or is inactive" });
+                return BadRequest(new { message = "Location does not exist or is inactive|الموقع غير موجود أو غير نشط" });
             if (location.Kind != LocationKinds.Inventory)
-                return BadRequest(new { message = "Virtual locations have no shelves" });
+                return BadRequest(new { message = "Virtual locations have no shelves|المواقع الافتراضية لا تحتوي على أرفف" });
 
             var shelf = new Shelf
             {
@@ -50,7 +50,7 @@ namespace neotonic.Controllers
             }
             catch (DbUpdateException ex) when (ex.InnerException is SqlException sqlEx && sqlEx.Number is 2601 or 2627)
             {
-                return Conflict(new { message = "A shelf with this number already exists at this location" });
+                return Conflict(new { message = "A shelf with this number already exists at this location|رف بهذا الرقم موجود بالفعل في هذا الموقع" });
             }
 
             await _auditLogService.LogAsync(
@@ -68,7 +68,7 @@ namespace neotonic.Controllers
             var shelf = await _context.Shelves
                 .Include(s => s.Location).ThenInclude(l => l.Inventory)
                 .FirstOrDefaultAsync(s => s.Id == id);
-            if (shelf is null) return NotFound(new { message = "Shelf not found" });
+            if (shelf is null) return NotFound(new { message = "Shelf not found|الرف غير موجود" });
 
             if (dto.Number.HasValue)
                 shelf.Number = dto.Number.Value;
@@ -79,7 +79,7 @@ namespace neotonic.Controllers
             }
             catch (DbUpdateException ex) when (ex.InnerException is SqlException sqlEx && sqlEx.Number is 2601 or 2627)
             {
-                return Conflict(new { message = "A shelf with this number already exists at this location" });
+                return Conflict(new { message = "A shelf with this number already exists at this location|رف بهذا الرقم موجود بالفعل في هذا الموقع" });
             }
 
             await _auditLogService.LogAsync(
@@ -130,7 +130,7 @@ namespace neotonic.Controllers
         public async Task<IActionResult> ChangeStatus(int id, ChangeStatusDto dto)
         {
             var shelf = await _context.Shelves.FindAsync(id);
-            if (shelf is null) return NotFound(new { message = "Shelf not found" });
+            if (shelf is null) return NotFound(new { message = "Shelf not found|الرف غير موجود" });
 
             shelf.IsActive = dto.IsActive;
             await _context.SaveChangesAsync();
@@ -141,7 +141,7 @@ namespace neotonic.Controllers
                 $"{(dto.IsActive ? "Activated" : "Deactivated")} shelf (Id: {shelf.Id})",
                 HttpContext.Connection.RemoteIpAddress?.ToString());
 
-            return Ok(new { message = $"Shelf {(dto.IsActive ? "activated" : "deactivated")} successfully" });
+            return Ok(new { message = $"Shelf {(dto.IsActive ? "activated" : "deactivated")} successfully|الرف {(dto.IsActive ? "تم تفعيله" : "تم تعطيله")} بنجاح" });
         }
 
         [Authorize(Roles = "Admin")]
@@ -149,7 +149,7 @@ namespace neotonic.Controllers
         public async Task<IActionResult> Delete(int id)
         {
             var shelf = await _context.Shelves.FindAsync(id);
-            if (shelf is null) return NotFound(new { message = "Shelf not found" });
+            if (shelf is null) return NotFound(new { message = "Shelf not found|الرف غير موجود" });
 
             _context.Shelves.Remove(shelf);
 
@@ -168,7 +168,7 @@ namespace neotonic.Controllers
                 $"Deleted shelf (Id: {shelf.Id}, Location: {shelf.LocationId}, Number: {shelf.Number})",
                 HttpContext.Connection.RemoteIpAddress?.ToString());
 
-            return Ok(new { message = "Shelf deleted successfully" });
+            return Ok(new { message = "Shelf deleted successfully|تم حذف الرف بنجاح" });
         }
 
         // ---------------------------------------------------------------

@@ -1,4 +1,4 @@
-﻿using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
@@ -36,13 +36,13 @@ namespace neotonic.Controllers
 
             if (!BilingualFieldResolver.TryResolve(nameEn, nameAr, out var resolvedEn, out var resolvedAr))
             {
-                return BadRequest(new { message = "At least one of English Name or Arabic Name must be provided" });
+                return BadRequest(new { message = "At least one of English Name or Arabic Name must be provided|يجب توفير الاسم بالإنجليزية أو بالعربية على الأقل" });
             }
 
             var department = await _context.Departments.FindAsync(dto.DepartmentId);
             if (department is null || !department.IsActive)
             {
-                return BadRequest(new { message = "Department does not exist or is inactive" });
+                return BadRequest(new { message = "Department does not exist or is inactive|القسم غير موجود أو غير نشط" });
             }
 
             var machine = new Machine
@@ -61,7 +61,7 @@ namespace neotonic.Controllers
             }
             catch (DbUpdateException ex) when (ex.InnerException is SqlException sqlEx && sqlEx.Number is 2601 or 2627)
             {
-                return Conflict(new { message = $"A machine with this {FieldFromIndex(sqlEx.Message)} already exists" });
+                return Conflict(new { message = $"A machine with this {FieldFromIndex(sqlEx.Message)} already exists|الآلة بهذا هذا الحقل موجود بالفعل" });
             }
 
             await _auditLogService.LogAsync(
@@ -79,7 +79,7 @@ namespace neotonic.Controllers
             var machine = await _context.Machines.FindAsync(id);
             if (machine is null)
             {
-                return NotFound(new { message = "Machine not found" });
+                return NotFound(new { message = "Machine not found|الآلة غير موجود" });
             }
 
             if (!string.IsNullOrWhiteSpace(dto.MachineNumber))
@@ -97,7 +97,7 @@ namespace neotonic.Controllers
             {
                 var department = await _context.Departments.FindAsync(dto.DepartmentId.Value);
                 if (department is null || !department.IsActive)
-                    return BadRequest(new { message = "Department does not exist or is inactive" });
+                    return BadRequest(new { message = "Department does not exist or is inactive|القسم غير موجود أو غير نشط" });
                 machine.DepartmentId = department.Id;
             }
 
@@ -107,7 +107,7 @@ namespace neotonic.Controllers
             }
             catch (DbUpdateException ex) when (ex.InnerException is SqlException sqlEx && sqlEx.Number is 2601 or 2627)
             {
-                return Conflict(new { message = $"A machine with this {FieldFromIndex(sqlEx.Message)} already exists" });
+                return Conflict(new { message = $"A machine with this {FieldFromIndex(sqlEx.Message)} already exists|الآلة بهذا هذا الحقل موجود بالفعل" });
             }
 
             await _auditLogService.LogAsync(
@@ -164,7 +164,7 @@ namespace neotonic.Controllers
             var machine = await _context.Machines.FindAsync(id);
             if (machine is null)
             {
-                return NotFound(new { message = "Machine not found" });
+                return NotFound(new { message = "Machine not found|الآلة غير موجود" });
             }
 
             machine.IsActive = dto.IsActive;
@@ -176,7 +176,7 @@ namespace neotonic.Controllers
                 $"{(dto.IsActive ? "Activated" : "Deactivated")} machine '{machine.NameEn}' / '{machine.NameAr}' (Id: {machine.Id})",
                 HttpContext.Connection.RemoteIpAddress?.ToString());
 
-            return Ok(new { message = $"Machine {(dto.IsActive ? "activated" : "deactivated")} successfully" });
+            return Ok(new { message = $"Machine {(dto.IsActive ? "activated" : "deactivated")} successfully|الآلة {(dto.IsActive ? "تم تفعيله" : "تم تعطيله")} بنجاح" });
         }
 
         [Authorize(Roles = "Admin")]
@@ -186,7 +186,7 @@ namespace neotonic.Controllers
             var machine = await _context.Machines.FindAsync(id);
             if (machine is null)
             {
-                return NotFound(new { message = "Machine not found" });
+                return NotFound(new { message = "Machine not found|الآلة غير موجود" });
             }
 
             _context.Machines.Remove(machine);
@@ -207,7 +207,7 @@ namespace neotonic.Controllers
                 $"Deleted machine '{machine.NameEn}' / '{machine.NameAr}' (Id: {machine.Id}, Number: {machine.MachineNumber})",
                 HttpContext.Connection.RemoteIpAddress?.ToString());
 
-            return Ok(new { message = "Machine deleted successfully" });
+            return Ok(new { message = "Machine deleted successfully|تم حذف الآلة بنجاح" });
         }
 
         private async Task<MachineResponseDto> ToResponseDto(Machine machine)

@@ -1,4 +1,4 @@
-﻿using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
@@ -17,7 +17,7 @@ namespace neotonic.Controllers
     [Authorize(Policy = "ActiveUser")]
     public class PurchaseOrdersController : ControllerBase
     {
-        private const string DateMessage = "Delivery date must be after the creation date";
+        private const string DateMessage = "Delivery date must be after the creation date|يجب أن يكون تاريخ التسليم بعد تاريخ الإنشاء";
 
         private readonly AppDbContext _context;
         private readonly IAuditLogService _auditLogService;
@@ -37,7 +37,7 @@ namespace neotonic.Controllers
                 .Include(c => c.RFQ).ThenInclude(r => r.Material).ThenInclude(m => m.MaterialType)
                 .FirstOrDefaultAsync(c => c.Id == dto.ContractReviewId);
             if (review is null || !review.IsActive)
-                return BadRequest(new { message = "Contract review does not exist or is inactive" });
+                return BadRequest(new { message = "Contract review does not exist or is inactive|مراجعة العقد غير موجود أو غير نشط" });
 
             var isFilling = review.RFQ.Material.MaterialType.NameEn
                                .Contains("filling", StringComparison.OrdinalIgnoreCase)
@@ -47,24 +47,24 @@ namespace neotonic.Controllers
             if (isFilling)
             {
                 if (!dto.FillingCertificateId.HasValue)
-                    return BadRequest(new { message = "Filling certificate is required for filling materials" });
+                    return BadRequest(new { message = "Filling certificate is required for filling materials|شهادة التعبئة مطلوبة لمواد التعبئة" });
                 if (dto.CertificateOfAnalysisId.HasValue)
-                    return BadRequest(new { message = "Certificate of analysis is not applicable for filling materials" });
+                    return BadRequest(new { message = "Certificate of analysis is not applicable for filling materials|شهادة التحليل لا تنطبق على مواد التعبئة" });
 
                 var fc = await _context.FillingCertificates
                     .Include(c => c.Sample)
                     .FirstOrDefaultAsync(c => c.Id == dto.FillingCertificateId.Value);
                 if (fc is null || !fc.IsActive)
-                    return BadRequest(new { message = "Filling certificate does not exist or is inactive" });
+                    return BadRequest(new { message = "Filling certificate does not exist or is inactive|شهادة التعبئة غير موجود أو غير نشط" });
                 if (fc.Sample.ContractReviewId != dto.ContractReviewId)
-                    return BadRequest(new { message = "Filling certificate's sample does not belong to this contract review" });
+                    return BadRequest(new { message = "Filling certificate's sample does not belong to this contract review|عينة شهادة التعبئة لا تنتمي إلى مراجعة العقد هذه" });
             }
             else
             {
                 if (!dto.CertificateOfAnalysisId.HasValue)
-                    return BadRequest(new { message = "Certificate of analysis is required for non-filling materials" });
+                    return BadRequest(new { message = "Certificate of analysis is required for non-filling materials|شهادة التحليل مطلوبة للمواد غير مواد التعبئة" });
                 if (dto.FillingCertificateId.HasValue)
-                    return BadRequest(new { message = "Filling certificate is only valid for filling materials" });
+                    return BadRequest(new { message = "Filling certificate is only valid for filling materials|شهادة التعبئة صالحة فقط لمواد التعبئة" });
                 var linkError = await ValidateLinksAsync(dto.ContractReviewId, dto.CertificateOfAnalysisId.Value);
                 if (linkError is not null) return BadRequest(new { message = linkError });
             }
@@ -96,7 +96,7 @@ namespace neotonic.Controllers
             }
             catch (DbUpdateException ex) when (ex.InnerException is SqlException sqlEx && sqlEx.Number is 2601 or 2627)
             {
-                return Conflict(new { message = "A purchase order with this number already exists" });
+                return Conflict(new { message = "A purchase order with this number already exists|أمر شراء بهذا الرقم موجود بالفعل" });
             }
 
             await _auditLogService.LogAsync(
@@ -112,7 +112,7 @@ namespace neotonic.Controllers
         public async Task<IActionResult> Update(int id, UpdatePurchaseOrderDto dto)
         {
             var order = await _context.PurchaseOrders.FindAsync(id);
-            if (order is null) return NotFound(new { message = "Purchase order not found" });
+            if (order is null) return NotFound(new { message = "Purchase order not found|أمر الشراء غير موجود" });
 
             var oldStatus = order.Status;
 
@@ -134,7 +134,7 @@ namespace neotonic.Controllers
                 .Include(c => c.RFQ).ThenInclude(r => r.Material).ThenInclude(m => m.MaterialType)
                 .FirstOrDefaultAsync(c => c.Id == order.ContractReviewId);
             if (review is null || !review.IsActive)
-                return BadRequest(new { message = "Contract review does not exist or is inactive" });
+                return BadRequest(new { message = "Contract review does not exist or is inactive|مراجعة العقد غير موجود أو غير نشط" });
 
             var isFilling = review.RFQ.Material.MaterialType.NameEn
                                .Contains("filling", StringComparison.OrdinalIgnoreCase)
@@ -148,22 +148,22 @@ namespace neotonic.Controllers
             if (isFilling)
             {
                 if (order.CertificateOfAnalysisId.HasValue)
-                    return BadRequest(new { message = "Certificate of analysis is not applicable for filling materials" });
+                    return BadRequest(new { message = "Certificate of analysis is not applicable for filling materials|شهادة التحليل لا تنطبق على مواد التعبئة" });
                 if (!order.FillingCertificateId.HasValue)
-                    return BadRequest(new { message = "Filling certificate is required for filling materials" });
+                    return BadRequest(new { message = "Filling certificate is required for filling materials|شهادة التعبئة مطلوبة لمواد التعبئة" });
                 var fc = await _context.FillingCertificates.Include(c => c.Sample)
                     .FirstOrDefaultAsync(c => c.Id == order.FillingCertificateId.Value);
                 if (fc is null || !fc.IsActive)
-                    return BadRequest(new { message = "Filling certificate does not exist or is inactive" });
+                    return BadRequest(new { message = "Filling certificate does not exist or is inactive|شهادة التعبئة غير موجود أو غير نشط" });
                 if (fc.Sample.ContractReviewId != order.ContractReviewId)
-                    return BadRequest(new { message = "Filling certificate's sample does not belong to this contract review" });
+                    return BadRequest(new { message = "Filling certificate's sample does not belong to this contract review|عينة شهادة التعبئة لا تنتمي إلى مراجعة العقد هذه" });
             }
             else
             {
                 if (order.FillingCertificateId.HasValue)
-                    return BadRequest(new { message = "Filling certificate is only valid for filling materials" });
+                    return BadRequest(new { message = "Filling certificate is only valid for filling materials|شهادة التعبئة صالحة فقط لمواد التعبئة" });
                 if (!order.CertificateOfAnalysisId.HasValue)
-                    return BadRequest(new { message = "Certificate of analysis is required for non-filling materials" });
+                    return BadRequest(new { message = "Certificate of analysis is required for non-filling materials|شهادة التحليل مطلوبة للمواد غير مواد التعبئة" });
                 if (dto.ContractReviewId.HasValue || dto.CertificateOfAnalysisId.HasValue)
                 {
                     var linkError = await ValidateLinksAsync(order.ContractReviewId, order.CertificateOfAnalysisId.Value);
@@ -191,7 +191,7 @@ namespace neotonic.Controllers
             try { await _context.SaveChangesAsync(); }
             catch (DbUpdateException ex) when (ex.InnerException is SqlException sqlEx && sqlEx.Number is 2601 or 2627)
             {
-                return Conflict(new { message = "A purchase order with this number already exists" });
+                return Conflict(new { message = "A purchase order with this number already exists|أمر شراء بهذا الرقم موجود بالفعل" });
             }
 
             var statusNote = oldStatus != order.Status
@@ -239,7 +239,7 @@ namespace neotonic.Controllers
         public async Task<IActionResult> GetOne(int id)
         {
             var po = await _context.PurchaseOrders.FindAsync(id);
-            if (po is null) return NotFound(new { message = "Purchase Order not found" });
+            if (po is null) return NotFound(new { message = "Purchase Order not found|أمر الشراء غير موجود" });
             return Ok(await ToResponseDto(id));
         }
         [Authorize(Roles = "Admin, Technical, Manager")]
@@ -247,7 +247,7 @@ namespace neotonic.Controllers
         public async Task<IActionResult> ChangeStatus(int id, ChangeStatusDto dto)
         {
             var order = await _context.PurchaseOrders.FindAsync(id);
-            if (order is null) return NotFound(new { message = "Purchase order not found" });
+            if (order is null) return NotFound(new { message = "Purchase order not found|أمر الشراء غير موجود" });
 
             order.IsActive = dto.IsActive;
             await _context.SaveChangesAsync();
@@ -258,7 +258,7 @@ namespace neotonic.Controllers
                 $"{(dto.IsActive ? "Activated" : "Deactivated")} purchase order '{order.Number}' (Id: {order.Id})",
                 HttpContext.Connection.RemoteIpAddress?.ToString());
 
-            return Ok(new { message = $"Purchase order {(dto.IsActive ? "activated" : "deactivated")} successfully" });
+            return Ok(new { message = $"Purchase order {(dto.IsActive ? "activated" : "deactivated")} successfully|أمر الشراء {(dto.IsActive ? "تم تفعيله" : "تم تعطيله")} بنجاح" });
         }
 
         [Authorize(Roles = "Admin")]
@@ -266,7 +266,7 @@ namespace neotonic.Controllers
         public async Task<IActionResult> Delete(int id)
         {
             var order = await _context.PurchaseOrders.FindAsync(id);
-            if (order is null) return NotFound(new { message = "Purchase order not found" });
+            if (order is null) return NotFound(new { message = "Purchase order not found|أمر الشراء غير موجود" });
 
             _context.PurchaseOrders.Remove(order);
 
@@ -283,7 +283,7 @@ namespace neotonic.Controllers
                 $"Deleted purchase order '{order.Number}' (Id: {order.Id})",
                 HttpContext.Connection.RemoteIpAddress?.ToString());
 
-            return Ok(new { message = "Purchase order deleted successfully" });
+            return Ok(new { message = "Purchase order deleted successfully|تم حذف أمر الشراء بنجاح" });
         }
 
         private async Task<string?> ValidateLinksAsync(int contractReviewId, int? certificateId)

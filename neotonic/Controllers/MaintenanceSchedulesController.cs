@@ -1,4 +1,4 @@
-﻿using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
@@ -36,7 +36,7 @@ namespace neotonic.Controllers
             var exists = await _context.MaintenanceSchedules
                 .AnyAsync(s => s.Year == dto.Year && s.Status == MaintenanceScheduleStatuses.Draft && s.IsActive);
             if (exists)
-                return Conflict(new { message = "A draft schedule for this year already exists" });
+                return Conflict(new { message = "A draft schedule for this year already exists|يوجد بالفعل جدول مسودة لهذه السنة" });
 
             var schedule = new MaintenanceSchedule
             {
@@ -47,7 +47,7 @@ namespace neotonic.Controllers
             try { _context.MaintenanceSchedules.Add(schedule); await _context.SaveChangesAsync(); }
             catch (DbUpdateException ex) when (ex.InnerException is SqlException sqlEx && sqlEx.Number is 2601 or 2627)
             {
-                return Conflict(new { message = "A schedule for this year already exists" });
+                return Conflict(new { message = "A schedule for this year already exists|يوجد بالفعل جدول لهذه السنة" });
             }
 
             await _audit.LogAsync(User, "CreateMaintenanceSchedule",
@@ -67,15 +67,15 @@ namespace neotonic.Controllers
             var schedule = await _context.MaintenanceSchedules
                 .Include(s => s.Details)
                 .FirstOrDefaultAsync(s => s.Id == id);
-            if (schedule is null) return NotFound(new { message = "Maintenance schedule not found" });
+            if (schedule is null) return NotFound(new { message = "Maintenance schedule not found|جدول الصيانة غير موجود" });
 
             if (schedule.Status == MaintenanceScheduleStatuses.Archived)
-                return Conflict(new { message = "Archived schedules cannot be edited" });
+                return Conflict(new { message = "Archived schedules cannot be edited|لا يمكن تعديل الجداول المؤرشفة" });
 
             // Duplicate check within payload
             var keys = dto.Details.Select(d => (d.MachineId, d.Month, d.Week)).ToList();
             if (keys.Distinct().Count() != keys.Count)
-                return BadRequest(new { message = "The same (machine, month, week) appears twice" });
+                return BadRequest(new { message = "The same (machine, month, week) appears twice|نفس (الآلة، الشهر، الأسبوع) مكرر" });
 
             // Validate every machine exists
             var machineIds = dto.Details.Select(d => d.MachineId).Distinct().ToList();
@@ -84,7 +84,7 @@ namespace neotonic.Controllers
                 .Select(m => m.Id).ToListAsync();
             var invalid = machineIds.Except(validMachineIds).ToList();
             if (invalid.Count > 0)
-                return BadRequest(new { message = $"Machines do not exist or are inactive: {string.Join(", ", invalid)}" });
+                return BadRequest(new { message = $"Machines do not exist or are inactive: {string.Join(", ", invalid)}|الآلات غير موجودة أو غير نشطة: {string.Join(", ", invalid)}" });
 
             await using var tx = await _context.Database.BeginTransactionAsync();
             try
@@ -147,7 +147,7 @@ namespace neotonic.Controllers
         public async Task<IActionResult> ChangeScheduleStatus(int id, ChangeScheduleStatusDto dto)
         {
             var schedule = await _context.MaintenanceSchedules.FindAsync(id);
-            if (schedule is null) return NotFound(new { message = "Maintenance schedule not found" });
+            if (schedule is null) return NotFound(new { message = "Maintenance schedule not found|جدول الصيانة غير موجود" });
 
             var targetStatus = dto.Status!.Value;
 
@@ -160,7 +160,7 @@ namespace neotonic.Controllers
                                    && s.Status == MaintenanceScheduleStatuses.Active
                                    && s.IsActive);
                 if (existingActive)
-                    return Conflict(new { message = "Another active schedule already exists for this year" });
+                    return Conflict(new { message = "Another active schedule already exists for this year|يوجد بالفعل جدول نشط آخر لهذه السنة" });
             }
 
             try
@@ -170,7 +170,7 @@ namespace neotonic.Controllers
             }
             catch (DbUpdateException ex) when (ex.InnerException is SqlException sqlEx && sqlEx.Number is 2601 or 2627)
             {
-                return Conflict(new { message = "Another active schedule already exists for this year" });
+                return Conflict(new { message = "Another active schedule already exists for this year|يوجد بالفعل جدول نشط آخر لهذه السنة" });
             }
 
             await _audit.LogAsync(User, "ChangeMaintenanceScheduleStatus",
@@ -189,10 +189,10 @@ namespace neotonic.Controllers
             var detail = await _context.MaintenanceScheduleDetails
                 .Include(d => d.MaintenanceSchedule)
                 .FirstOrDefaultAsync(d => d.Id == detailId);
-            if (detail is null) return NotFound(new { message = "Schedule detail not found" });
+            if (detail is null) return NotFound(new { message = "Schedule detail not found|تفصيل الجدول غير موجود" });
 
             if (detail.CompletedAt.HasValue)
-                return Conflict(new { message = "This maintenance cell is already marked as completed" });
+                return Conflict(new { message = "This maintenance cell is already marked as completed|خلية الصيانة هذه مُعلَّمة كمكتملة بالفعل" });
 
             detail.CompletedAt = DateTime.UtcNow;
             detail.CompletedByUserId = User.FindFirst(System.IdentityModel.Tokens.Jwt.JwtRegisteredClaimNames.Sub)?.Value;
@@ -202,7 +202,7 @@ namespace neotonic.Controllers
                 $"Marked maintenance cell as completed (DetailId: {detail.Id}, MachineId: {detail.MachineId}, {detail.Month}/{detail.Week})",
                 HttpContext.Connection.RemoteIpAddress?.ToString());
 
-            return Ok(new { message = "Maintenance cell marked as completed" });
+            return Ok(new { message = "Maintenance cell marked as completed|تم تعليم خلية الصيانة كمكتملة" });
         }
 
         // -------------------------------------------------------------
@@ -252,7 +252,7 @@ namespace neotonic.Controllers
         public async Task<IActionResult> GetOne(int id)
         {
             var exists = await _context.MaintenanceSchedules.AnyAsync(s => s.Id == id);
-            if (!exists) return NotFound(new { message = "Maintenance schedule not found" });
+            if (!exists) return NotFound(new { message = "Maintenance schedule not found|جدول الصيانة غير موجود" });
             return Ok(await ToResponseDto(id));
         }
 
@@ -261,7 +261,7 @@ namespace neotonic.Controllers
         public async Task<IActionResult> ChangeActive(int id, ChangeStatusDto dto)
         {
             var schedule = await _context.MaintenanceSchedules.FindAsync(id);
-            if (schedule is null) return NotFound(new { message = "Maintenance schedule not found" });
+            if (schedule is null) return NotFound(new { message = "Maintenance schedule not found|جدول الصيانة غير موجود" });
 
             schedule.IsActive = dto.IsActive;
             await _context.SaveChangesAsync();
@@ -270,7 +270,7 @@ namespace neotonic.Controllers
                 $"{(dto.IsActive ? "Activated" : "Deactivated")} maintenance schedule for year {schedule.Year} (Id: {schedule.Id})",
                 HttpContext.Connection.RemoteIpAddress?.ToString());
 
-            return Ok(new { message = $"Maintenance schedule {(dto.IsActive ? "activated" : "deactivated")} successfully" });
+            return Ok(new { message = $"Maintenance schedule {(dto.IsActive ? "activated" : "deactivated")} successfully|جدول الصيانة {(dto.IsActive ? "تم تفعيله" : "تم تعطيله")} بنجاح" });
         }
 
         [Authorize(Roles = "Admin")]
@@ -278,7 +278,7 @@ namespace neotonic.Controllers
         public async Task<IActionResult> Delete(int id)
         {
             var schedule = await _context.MaintenanceSchedules.FindAsync(id);
-            if (schedule is null) return NotFound(new { message = "Maintenance schedule not found" });
+            if (schedule is null) return NotFound(new { message = "Maintenance schedule not found|جدول الصيانة غير موجود" });
 
             _context.MaintenanceSchedules.Remove(schedule);
 
@@ -293,7 +293,7 @@ namespace neotonic.Controllers
                 $"Deleted maintenance schedule for year {schedule.Year} (Id: {schedule.Id})",
                 HttpContext.Connection.RemoteIpAddress?.ToString());
 
-            return Ok(new { message = "Maintenance schedule deleted successfully" });
+            return Ok(new { message = "Maintenance schedule deleted successfully|تم حذف جدول الصيانة بنجاح" });
         }
 
         // -------------------------------------------------------------

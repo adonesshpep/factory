@@ -1,4 +1,4 @@
-﻿using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using neotonic.DTOs;
@@ -91,7 +91,7 @@ namespace neotonic.Controllers
             if (userId is null) return Unauthorized();
 
             var n = await _context.Notifications.FirstOrDefaultAsync(x => x.Id == id);
-            if (n is null) return NotFound(new { message = "Notification not found" });
+            if (n is null) return NotFound(new { message = "Notification not found|الإشعار غير موجود" });
 
             var visible = (n.UserId != null && n.UserId == userId)
                        || (n.UserId == null && roles.Contains(n.Role));
@@ -104,7 +104,7 @@ namespace neotonic.Controllers
                 await _context.SaveChangesAsync();
             }
 
-            return Ok(new { message = "Notification marked as read" });
+            return Ok(new { message = "Notification marked as read|تم تعليم الإشعار كمقروء" });
         }
 
         [HttpPut("read-all")]

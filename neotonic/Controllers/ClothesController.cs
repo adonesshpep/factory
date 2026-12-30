@@ -1,4 +1,4 @@
-﻿using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -32,7 +32,7 @@ namespace neotonic.Controllers
             var nameAr = dto.NameAr?.Trim();
             if (!BilingualFieldResolver.TryResolve(nameEn, nameAr, out var resolvedEn, out var resolvedAr))
             {
-                return BadRequest(new { message = "At least one of English Name or Arabic Name must be provided" });
+                return BadRequest(new { message = "At least one of English Name or Arabic Name must be provided|يجب توفير الاسم بالإنجليزية أو بالعربية على الأقل" });
             }
             var clothe = new Clothe
             {
@@ -62,7 +62,7 @@ namespace neotonic.Controllers
             var clothe = await _context.Clothes.FindAsync(id);
             if (clothe is null)
             {
-                return NotFound(new { message = "Clothe does not exist" });
+                return NotFound(new { message = "Clothe does not exist|القطعة القماشية غير موجود" });
             }
 
             var nameEn = string.IsNullOrWhiteSpace(dto.NameEn) ? null : dto.NameEn.Trim();
@@ -125,7 +125,7 @@ namespace neotonic.Controllers
             var clothe = await _context.Clothes.FindAsync(id);
             if (clothe == null)
             {
-                return NotFound(new { message = "Clothe type not found" });
+                return NotFound(new { message = "Clothe type not found|نوع القماش غير موجود" });
             }
 
             clothe.IsActive = dto.IsActive;
@@ -137,7 +137,7 @@ namespace neotonic.Controllers
                 $"{(dto.IsActive ? "Activated" : "Deactivated")} clothe '{clothe.NameEn}' / '{clothe.NameAr}' (Id: {clothe.Id})",
                 HttpContext.Connection.RemoteIpAddress?.ToString());
 
-            return Ok(new { message = $"clothe {(dto.IsActive ? "activated" : "deactivated")} successfully" });
+            return Ok(new { message = $"clothe {(dto.IsActive ? "activated" : "deactivated")} successfully|القطعة القماشية {(dto.IsActive ? "تم تفعيله" : "تم تعطيله")} بنجاح" });
         }
         [Authorize(Roles = "Admin")]
         [HttpDelete("delete/{id}")]
@@ -146,7 +146,7 @@ namespace neotonic.Controllers
             var clothe = await _context.Clothes.FindAsync(id);
             if (clothe == null)
             {
-                return NotFound(new { message = "Clothe not found" });
+                return NotFound(new { message = "Clothe not found|القطعة القماشية غير موجود" });
             }
 
 
@@ -168,7 +168,7 @@ namespace neotonic.Controllers
                 $"Deleted clothe '{clothe.NameEn}' / '{clothe.NameAr}' (Id: {clothe.Id})",
                 HttpContext.Connection.RemoteIpAddress?.ToString());
 
-            return Ok(new { message = "clothe deleted successfully" });
+            return Ok(new { message = "clothe deleted successfully|تم حذف القطعة القماشية بنجاح" });
         }
     }
 }
