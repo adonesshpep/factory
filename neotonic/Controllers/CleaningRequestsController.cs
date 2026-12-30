@@ -26,7 +26,7 @@ namespace neotonic.Controllers
             _auditLogService = auditLogService;
         }
 
-        [Authorize(Roles = "Admin, Maintenance, Warehouse")]
+        [Authorize(Roles = "Admin, Maintenance, Warehouse, Production")]
         [HttpPost("create")]
         public async Task<IActionResult> Create(CreateCleaningRequestDto dto)
         {
@@ -75,7 +75,7 @@ namespace neotonic.Controllers
             return Ok(await ToResponseDto(request.Id));
         }
 
-        [Authorize(Roles = "Admin, Maintenance, Warehouse")]
+        [Authorize(Roles = "Admin, Maintenance, Warehouse, Production")]
         [HttpPut("update/{id}")]
         public async Task<IActionResult> Update(int id, UpdateCleaningRequestDto dto)
         {

@@ -41,6 +41,7 @@ namespace neotonic.Controllers
         // ============================================================
         // CREATE
         // ============================================================
+        [Authorize(Roles = "Admin, Lab, QA, Quality Manager")]
         [HttpPost("create")]
         public async Task<IActionResult> Create(CreateManufacturingCertificateDto dto)
         {
@@ -114,6 +115,7 @@ namespace neotonic.Controllers
         // ============================================================
         // UPDATE (fields are frozen once Result is set)
         // ============================================================
+        [Authorize(Roles = "Admin, Lab, QA, Quality Manager")]
         [HttpPut("update/{id}")]
         public async Task<IActionResult> Update(int id, UpdateManufacturingCertificateDto dto)
         {

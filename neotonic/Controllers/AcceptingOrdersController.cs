@@ -32,6 +32,7 @@ namespace neotonic.Controllers
         // ============================================================
         // CREATE
         // ============================================================
+        [Authorize(Roles = "Admin, Manager, QA, Quality Manager")]
         [HttpPost("create")]
         public async Task<IActionResult> Create(CreateAcceptingOrderDto dto)
         {
@@ -144,6 +145,7 @@ namespace neotonic.Controllers
         // ============================================================
         // MARK DONE
         // ============================================================
+        [Authorize(Roles = "Admin, Manager, QA, Quality Manager")]
         [HttpPut("{id}/done")]
         public async Task<IActionResult> MarkDone(int id)
         {
@@ -165,6 +167,7 @@ namespace neotonic.Controllers
         // ============================================================
         // EXECUTE
         // ============================================================
+        [Authorize(Roles = "Admin, Manager, QA, Quality Manager, Warehouse, Warehouse Keeper")]
         [HttpPut("{id}/execute")]
         public async Task<IActionResult> Execute(int id, ExecuteAcceptingOrderDto dto)
         {
@@ -303,6 +306,7 @@ namespace neotonic.Controllers
         // ============================================================
         // UPDATE
         // ============================================================
+        [Authorize(Roles = "Admin, Manager, QA, Quality Manager")]
         [HttpPut("update/{id}")]
         public async Task<IActionResult> Update(int id, UpdateAcceptingOrderDto dto)
         {

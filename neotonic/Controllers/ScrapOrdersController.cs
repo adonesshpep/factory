@@ -28,7 +28,7 @@ namespace neotonic.Controllers
             _audit = audit;
         }
 
-        [Authorize(Roles = "Admin")]
+        [Authorize(Roles = "Admin, Manager, Technical, Lab, Warehouse, Warehouse Keeper, Sales, Production, Quality Manager, QA, Maintenance, Accounting, Financial Manager, Marketing Manager, Marketing Representative, HR, User, MultiRoles")]
         [HttpPost("create")]
         public async Task<IActionResult> Create(CreateScrapOrderDto dto)
         {
@@ -80,7 +80,8 @@ namespace neotonic.Controllers
             }
         }
 
-        [HttpPut("update/{id}")]
+        [Authorize(Roles = "Admin, Manager")]
+                [HttpPut("update/{id}")]
         public async Task<IActionResult> Update(int id, UpdateScrapOrderDto dto)
         {
             var order = await _context.ScrapOrders.FirstOrDefaultAsync(o => o.Id == id);
@@ -104,6 +105,7 @@ namespace neotonic.Controllers
             return Ok(await ToResponseDto(order.Id));
         }
 
+        [Authorize(Roles = "Admin, Manager, Technical, Lab, Warehouse, Warehouse Keeper, Sales, Production, Quality Manager, QA, Maintenance, Accounting, Financial Manager, Marketing Manager, Marketing Representative, HR, User, MultiRoles")]
         [HttpPut("{id}/lines")]
         public async Task<IActionResult> SetLines(int id, SetTransferLinesDto dto)
         {
@@ -125,6 +127,7 @@ namespace neotonic.Controllers
             return Ok(await ToResponseDto(order.Id));
         }
 
+        [Authorize(Roles = "Admin, Manager, QA, Quality Manager")]
         [HttpPut("{id}/done")]
         public async Task<IActionResult> MarkDone(int id)
         {
@@ -141,7 +144,8 @@ namespace neotonic.Controllers
             return Ok(await ToResponseDto(order.Id));
         }
 
-        [HttpPut("{id}/cancel")]
+        [Authorize(Roles = "Admin, Manager, QA, Quality Manager")]
+                [HttpPut("{id}/cancel")]
         public async Task<IActionResult> Cancel(int id)
         {
             var order = await _context.ScrapOrders.FirstOrDefaultAsync(o => o.Id == id);
@@ -157,7 +161,8 @@ namespace neotonic.Controllers
             return Ok(await ToResponseDto(order.Id));
         }
 
-        [HttpPut("{id}/finish")]
+        [Authorize(Roles = "Admin, Manager, Warehouse, Warehouse Keeper")]
+                [HttpPut("{id}/finish")]
         public async Task<IActionResult> Finish(int id, FinishTransferOrderDto dto)
         {
             var order = await _context.ScrapOrders.FirstOrDefaultAsync(o => o.Id == id);
@@ -215,7 +220,7 @@ namespace neotonic.Controllers
             return Ok(await ToResponseDto(id));
         }
 
-        [Authorize(Roles = "Admin")]
+        [Authorize(Roles = "Admin, Manager")]
         [HttpPut("status/{id}")]
         public async Task<IActionResult> ChangeStatus(int id, ChangeStatusDto dto)
         {

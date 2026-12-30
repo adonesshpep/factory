@@ -27,7 +27,7 @@ namespace neotonic.Controllers
         // Header CRUD
         // ============================================================
 
-        [Authorize(Roles = "Admin, Warehouse, Warehouse Keeper")]
+        [Authorize(Roles = "Admin, Manager")]
         [HttpPost("create")]
         public async Task<IActionResult> Create(CreateMemoRWInDto dto)
         {
@@ -61,7 +61,7 @@ namespace neotonic.Controllers
             return Ok(await ToResponseDto(memo.Id));
         }
 
-        [Authorize(Roles = "Admin, Warehouse, Warehouse Keeper")]
+        [Authorize(Roles = "Admin, Manager")]
         [HttpPut("update/{id}")]
         public async Task<IActionResult> Update(int id, UpdateMemoRWInDto dto)
         {
@@ -194,7 +194,7 @@ namespace neotonic.Controllers
         // Details
         // ============================================================
 
-        [Authorize(Roles = "Admin, Warehouse, Warehouse Keeper")]
+        [Authorize(Roles = "Admin, Manager, Warehouse, Warehouse Keeper")]
         [HttpPost("{id}/details")]
         public async Task<IActionResult> AddDetail(int id, CreateMemoRWDetailDto dto)
         {
@@ -315,6 +315,7 @@ namespace neotonic.Controllers
             }
         }
 
+        [Authorize(Roles = "Admin, Manager, Warehouse, Warehouse Keeper")]
         [HttpPut("details/{detailId}")]
         public async Task<IActionResult> UpdateDetail(int detailId, UpdateMemoRWDetailDto dto)
         {

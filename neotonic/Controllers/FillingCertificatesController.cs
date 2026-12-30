@@ -30,6 +30,7 @@ namespace neotonic.Controllers
             User.FindFirst(System.IdentityModel.Tokens.Jwt.JwtRegisteredClaimNames.Sub)?.Value ?? "unknown";
 
         // ---- Create ----
+        [Authorize(Roles = "Admin, Lab, QA, Quality Manager")]
         [HttpPost("create")]
         public async Task<IActionResult> Create(CreateFillingCertificateDto dto)
         {
@@ -73,6 +74,7 @@ namespace neotonic.Controllers
         }
 
         // ---- Update (Notes only) ----
+        [Authorize(Roles = "Admin, Lab, QA, Quality Manager")]
         [HttpPut("update/{id}")]
         public async Task<IActionResult> Update(int id, UpdateFillingCertificateDto dto)
         {
@@ -92,7 +94,7 @@ namespace neotonic.Controllers
         }
 
         // ---- Set Result (Admin) — sets MatchSpecifications, moves delivery box ----
-        [Authorize(Roles = "Admin, Quality Manager")]
+        [Authorize(Roles = "Admin")]
         [HttpPut("result/{id}")]
         public async Task<IActionResult> SetResult(int id, SetFillingCertificateResultDto dto)
         {

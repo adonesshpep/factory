@@ -30,7 +30,7 @@ namespace neotonic.Controllers
             _notifications = notifications;
         }
 
-        [Authorize(Roles = "Admin, Warehouse, Production")]
+        [Authorize(Roles = "Admin, Manager, Production")]
         [HttpPost("create")]
         public async Task<IActionResult> Create(CreatePreparingOrderDto dto)
         {
@@ -115,7 +115,7 @@ namespace neotonic.Controllers
             }
         }
 
-        [Authorize(Roles = "Admin, Warehouse, Production")]
+        [Authorize(Roles = "Admin, Manager, Production")]
         [HttpPut("update/{id}")]
         public async Task<IActionResult> Update(int id, UpdatePreparingOrderDto dto)
         {
@@ -154,7 +154,7 @@ namespace neotonic.Controllers
             return Ok(await ToResponseDto(order.Id));
         }
 
-        [Authorize(Roles = "Admin, Warehouse")]
+        [Authorize(Roles = "Admin, Manager, Production")]
         [HttpPut("{id}/lines")]
         public async Task<IActionResult> SetLines(int id, SetTransferLinesDto dto)
         {
@@ -176,7 +176,7 @@ namespace neotonic.Controllers
             return Ok(await ToResponseDto(order.Id));
         }
 
-        [Authorize(Roles = "Admin, Warehouse, Production")]
+        [Authorize(Roles = "Admin, Manager, Production")]
         [HttpPut("{id}/done")]
         public async Task<IActionResult> MarkDone(int id)
         {
@@ -200,7 +200,7 @@ namespace neotonic.Controllers
             return Ok(await ToResponseDto(order.Id));
         }
 
-        [Authorize(Roles = "Admin, Warehouse")]
+        [Authorize(Roles = "Admin, Manager, Production")]
         [HttpPut("{id}/cancel")]
         public async Task<IActionResult> Cancel(int id)
         {
@@ -217,7 +217,7 @@ namespace neotonic.Controllers
             return Ok(await ToResponseDto(order.Id));
         }
 
-        [Authorize(Roles = "Admin, Production, Warehouse Keeper")]
+        [Authorize(Roles = "Admin, Production, Warehouse, Warehouse Keeper")]
         [HttpPut("{id}/finish")]
         public async Task<IActionResult> Finish(int id, FinishTransferOrderDto dto)
         {

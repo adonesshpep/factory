@@ -28,7 +28,7 @@ namespace neotonic.Controllers
             _notifications = notifications;
         }
 
-        [Authorize(Roles = "Admin, Technical, Sales")]
+        [Authorize(Roles = "Admin, Manager, Technical, Lab, Warehouse, Warehouse Keeper, Sales, Production, Quality Manager, QA, Maintenance, Accounting, Financial Manager, Marketing Manager, Marketing Representative, HR, User, MultiRoles")]
         [HttpPost("create")]
         public async Task<IActionResult> Create(CreateRFQDto dto)
         {
@@ -77,7 +77,7 @@ namespace neotonic.Controllers
             return Ok(await ToResponseDto(rfq.Id));
         }
 
-        [Authorize(Roles = "Admin, Technical, Sales")]
+        [Authorize(Roles = "Admin, Technical, Manager")]
         [HttpPut("update/{id}")]
         public async Task<IActionResult> Update(int id, UpdateRFQDto dto)
         {

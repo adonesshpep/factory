@@ -35,6 +35,7 @@ namespace neotonic.Controllers
         // ============================================================
         // CREATE
         // ============================================================
+        [Authorize(Roles = "Admin, Production, Manager")]
         [HttpPost("create")]
         public async Task<IActionResult> Create(CreateFillingOrderDto dto)
         {
@@ -276,6 +277,7 @@ namespace neotonic.Controllers
         // ============================================================
         // MARK DONE
         // ============================================================
+        [Authorize(Roles = "Admin, Production, Manager")]
         [HttpPut("{id}/done")]
         public async Task<IActionResult> MarkDone(int id)
         {
@@ -314,6 +316,7 @@ namespace neotonic.Controllers
         // ============================================================
         // START
         // ============================================================
+        [Authorize(Roles = "Admin, Production, Manager")]
         [HttpPut("{id}/start")]
         public async Task<IActionResult> Start(int id)
         {
@@ -348,6 +351,7 @@ namespace neotonic.Controllers
         // ============================================================
         // FILL (one pack)
         // ============================================================
+        [Authorize(Roles = "Admin, Production, Manager")]
         [HttpPost("{id}/fill")]
         public async Task<IActionResult> Fill(int id, FillFillingOrderDto dto)
         {
@@ -421,6 +425,7 @@ namespace neotonic.Controllers
         // ============================================================
         // GET FILLING (bring in more filling material)
         // ============================================================
+        [Authorize(Roles = "Admin, Production, Manager")]
         [HttpPost("{id}/get-filling")]
         public async Task<IActionResult> GetFilling(int id, GetFillingDto dto)
         {
@@ -496,6 +501,7 @@ namespace neotonic.Controllers
         // ============================================================
         // SCRAP FILLING
         // ============================================================
+        [Authorize(Roles = "Admin, Production, Manager")]
         [HttpPost("{id}/scrap-filling")]
         public async Task<IActionResult> ScrapFilling(int id, ScrapFillingDto dto)
         {
@@ -591,6 +597,7 @@ namespace neotonic.Controllers
         // ============================================================
         // FINISH FILLING
         // ============================================================
+        [Authorize(Roles = "Admin, Production, Manager")]
         [HttpPut("{id}/finish-filling")]
         public async Task<IActionResult> FinishFilling(
              int id,
@@ -1046,6 +1053,7 @@ namespace neotonic.Controllers
         // ============================================================
         // UPDATE / READ / DELETE / STATUS
         // ============================================================
+        [Authorize(Roles = "Admin, Production, Manager")]
         [HttpPut("update/{id}")]
         public async Task<IActionResult> Update(int id, UpdateFillingOrderDto dto)
         {

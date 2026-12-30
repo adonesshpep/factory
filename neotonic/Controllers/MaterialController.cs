@@ -26,6 +26,7 @@ namespace neotonic.Controllers
             _context = context;
             _auditLogService = auditLogService;
         }
+        [Authorize(Roles = "Admin, Manager")]
         [HttpPost("create")]
         public async Task<IActionResult> Create(CreateMaterialDto dto)
         {
@@ -114,6 +115,7 @@ namespace neotonic.Controllers
                 IsSerialized = material.IsSerialized,
             });
         }
+        [Authorize(Roles = "Admin, Manager")]
         [HttpPut("update/{id}")]
         public async Task<IActionResult> Update(int id, UpdateMaterialDto dto)
         {
@@ -274,7 +276,7 @@ namespace neotonic.Controllers
 
             return Ok(new { message = "Material deleted successfully|تم حذف المادة بنجاح" });
         }
-        [Authorize(Roles = "Admin")]
+        [Authorize(Roles = "Admin, Manager")]
         [HttpPut("status/{id}")]
         public async Task<IActionResult> ChangeStatus(int id, ChangeStatusDto dto)
         {

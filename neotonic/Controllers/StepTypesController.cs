@@ -25,6 +25,7 @@ namespace neotonic.Controllers
             _context = context;
             _auditLogService = auditLogService;
         }
+        [Authorize(Roles = "Admin, Manager")]
         [HttpPost("create")]
         public async Task<IActionResult> Create(CreateStepTypeDto dto)
         {
@@ -66,6 +67,7 @@ namespace neotonic.Controllers
                 IsActive = stepType.IsActive
             });
         }
+        [Authorize(Roles = "Admin, Manager")]
         [HttpPut("update/{id}")]
         public async Task<IActionResult> Update(int id, UpdateStepTypeDto dto)
         {
@@ -137,7 +139,7 @@ namespace neotonic.Controllers
                 PageSize = pageSize
             });
         }
-        [Authorize(Roles = "Admin")]
+        [Authorize(Roles = "Admin, Manager")]
         [HttpPut("status/{id}")]
         public async Task<IActionResult> ChangeStatus(int id, ChangeStatusDto dto)
         {

@@ -28,7 +28,7 @@ namespace neotonic.Controllers
             _auditLogService = auditLogService;
         }
 
-        [Authorize(Roles = "Admin, Sales")]
+        [Authorize(Roles = "Admin, Manager, Sales")]
         [HttpPost("create")]
         public async Task<IActionResult> Create(CreatePurchaseOrderDto dto)
         {
@@ -107,7 +107,7 @@ namespace neotonic.Controllers
 
             return Ok(await ToResponseDto(order.Id));
         }
-        [Authorize(Roles = "Admin, Sales")]
+        [Authorize(Roles = "Admin, Manager, Sales")]
         [HttpPut("update/{id}")]
         public async Task<IActionResult> Update(int id, UpdatePurchaseOrderDto dto)
         {
@@ -242,7 +242,7 @@ namespace neotonic.Controllers
             if (po is null) return NotFound(new { message = "Purchase Order not found|أمر الشراء غير موجود" });
             return Ok(await ToResponseDto(id));
         }
-        [Authorize(Roles = "Admin, Technical, Manager")]
+        [Authorize(Roles = "Admin, Manager")]
         [HttpPut("status/{id}")]
         public async Task<IActionResult> ChangeStatus(int id, ChangeStatusDto dto)
         {

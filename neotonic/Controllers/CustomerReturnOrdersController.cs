@@ -29,6 +29,7 @@ namespace neotonic.Controllers
         // ============================================================
         // CREATE
         // ============================================================
+        [Authorize(Roles = "Admin, Manager, Sales, QA, Quality Manager")]
         [HttpPost("create")]
         public async Task<IActionResult> Create(CreateCustomerReturnOrderDto dto)
         {
@@ -128,6 +129,7 @@ namespace neotonic.Controllers
         // ============================================================
         // UPDATE
         // ============================================================
+        [Authorize(Roles = "Admin, Manager, Sales, QA, Quality Manager")]
         [HttpPut("update/{id}")]
         public async Task<IActionResult> Update(int id, UpdateCustomerReturnOrderDto dto)
         {
@@ -191,6 +193,7 @@ namespace neotonic.Controllers
         // ============================================================
         // SET LINES (alias — same as Update with Lines only)
         // ============================================================
+        [Authorize(Roles = "Admin, Manager, Sales, QA, Quality Manager")]
         [HttpPut("{id}/lines")]
         public async Task<IActionResult> SetLines(int id, DTOs.SetTransferLinesDto dto)
         {
@@ -215,6 +218,7 @@ namespace neotonic.Controllers
         // ============================================================
         // MARK DONE
         // ============================================================
+        [Authorize(Roles = "Admin, Manager, Sales, QA, Quality Manager")]
         [HttpPut("{id}/done")]
         public async Task<IActionResult> MarkDone(int id)
         {
@@ -234,6 +238,7 @@ namespace neotonic.Controllers
         // ============================================================
         // CANCEL
         // ============================================================
+        [Authorize(Roles = "Admin, Manager, Sales, QA, Quality Manager")]
         [HttpPut("{id}/cancel")]
         public async Task<IActionResult> Cancel(int id)
         {
@@ -253,6 +258,7 @@ namespace neotonic.Controllers
         // ============================================================
         // FINISH (execute — scans + moves)
         // ============================================================
+        [Authorize(Roles = "Admin, Manager, Warehouse, Warehouse Keeper, QA, Quality Manager")]
         [HttpPut("{id}/finish")]
         public async Task<IActionResult> Finish(int id, FinishTransferOrderDto dto)
         {

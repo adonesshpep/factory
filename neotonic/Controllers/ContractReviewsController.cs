@@ -28,7 +28,7 @@ namespace neotonic.Controllers
             _notifications = notification;
         }
 
-        [Authorize(Roles = "Admin, Sales")]
+        [Authorize(Roles = "Admin, Manager, Sales")]
         [HttpPost("create")]
         public async Task<IActionResult> Create(CreateContractReviewDto dto)
         {
@@ -83,7 +83,7 @@ namespace neotonic.Controllers
             return Ok(await ToResponseDto(review.Id));
         }
 
-        [Authorize(Roles = "Admin, Sales, Technical")]
+        [Authorize(Roles = "Admin, Sales, Technical, Manager")]
         [HttpPut("update/{id}")]
         public async Task<IActionResult> Update(int id, UpdateContractReviewDto dto)
         {

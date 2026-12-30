@@ -133,7 +133,7 @@ namespace neotonic.Controllers
             await _auditLogService.LogAsync(User,"DeleteUser",$"Deleted user {user.UserName} ({user.Email})",HttpContext.Connection.RemoteIpAddress?.ToString());
             return Ok(new { message = "User deleted successfully|تم حذف المستخدم بنجاح" });
         }
-        [Authorize(Roles = "Admin")]
+        [Authorize(Roles = "Admin, Manager")]
         [HttpPut("status/{id:guid}")]
         public async Task<IActionResult> ChangeStatus(string id, ChangeStatusDto dto)
         {

@@ -29,6 +29,7 @@ namespace neotonic.Controllers
             _auditLogService = auditLogService;
             _context = context;
         }
+        [Authorize(Roles = "Admin, Manager")]
         [HttpPost("create")]
         public async Task<IActionResult> Create(CreateCategoryDto dto)
         {
@@ -58,6 +59,7 @@ namespace neotonic.Controllers
     HttpContext.Connection.RemoteIpAddress?.ToString());
             return Ok(category);
         }
+        [Authorize(Roles = "Admin, Manager")]
         [HttpPut("update/{id}")]
         public async Task<IActionResult> Update(UpdateCategoryDto dto,int id)
         {
@@ -129,6 +131,7 @@ namespace neotonic.Controllers
 
             return Ok(result);
         }
+        [Authorize(Roles = "Admin")]
         [HttpDelete("delete/{id}")]
         [Authorize(Roles = "Admin")]
         public async Task<IActionResult> Delete(int id)
@@ -160,7 +163,7 @@ namespace neotonic.Controllers
 
             return Ok(new { message = "Category deleted successfully|تم حذف الفئة بنجاح" });
         }
-        [Authorize(Roles = "Admin")]
+        [Authorize(Roles = "Admin, Manager")]
         [HttpPut("status/{id}")]
         public async Task<IActionResult> ChangeStatus(int id, ChangeStatusDto dto)
         {

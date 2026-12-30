@@ -25,6 +25,7 @@ namespace neotonic.Controllers
             _context = context;
             _auditLogService = auditLogService;
         }
+        [Authorize(Roles = "Admin, Manager")]
         [HttpPost("create")]
         public async Task<IActionResult> Create(CreateProductDto dto)
         {
@@ -146,6 +147,7 @@ namespace neotonic.Controllers
             return Ok(await ToResponseDto(product));
         }
 
+        [Authorize(Roles = "Admin, Manager")]
         [HttpPut("update/{id}")]
         public async Task<IActionResult> Update(int id, UpdateProductDto dto)
         {
@@ -399,7 +401,7 @@ namespace neotonic.Controllers
 
             return Ok(new { message = "Product deleted successfully|تم حذف المنتج بنجاح" });
         }
-        [Authorize(Roles = "Admin")]
+        [Authorize(Roles = "Admin, Manager")]
         [HttpPut("status/{id}")]
         public async Task<IActionResult> ChangeStatus(int id, ChangeStatusDto dto)
         {

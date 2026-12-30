@@ -26,7 +26,7 @@ namespace neotonic.Controllers
             _notifications = notifications;
         }
 
-        [Authorize(Roles = "Admin, Lab")]
+        [Authorize(Roles = "Admin, Lab, QA, Quality Manager")]
         [HttpPost("create")]
         public async Task<IActionResult> Create(CreateSampleDto dto)
         {

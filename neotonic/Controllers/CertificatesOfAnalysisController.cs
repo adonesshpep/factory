@@ -32,7 +32,7 @@ namespace neotonic.Controllers
         // create / update (never touch Result)
         // ---------------------------------------------------------------
 
-        [Authorize(Roles = "Admin, Lab")]
+        [Authorize(Roles = "Admin, Lab, QA, Quality Manager")]
         [HttpPost("create")]
         public async Task<IActionResult> Create(CreateCertificateOfAnalysisDto dto)
         {
@@ -111,7 +111,7 @@ namespace neotonic.Controllers
             return Ok(await ToResponseDto(certificate.Id));
         }
 
-        [Authorize(Roles = "Admin, Lab")]
+        [Authorize(Roles = "Admin, Lab, QA, Quality Manager")]
         [HttpPut("update/{id}")]
         public async Task<IActionResult> Update(int id, UpdateCertificateOfAnalysisDto dto)
         {
@@ -174,7 +174,7 @@ namespace neotonic.Controllers
         // ---------------------------------------------------------------
 
         // TODO(role): tighten to a named "SetCertificateResult" policy when a QA role exists.
-        [Authorize(Roles = "Admin, Quality Manager")]
+        [Authorize(Roles = "Admin")]
         [HttpPut("result/{id}")]
         public async Task<IActionResult> SetResult(int id, SetCertificateResultDto dto)
         {

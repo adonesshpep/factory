@@ -25,6 +25,7 @@ namespace neotonic.Controllers
             _context = context;
             _auditLogService = auditLogService;
         }
+        [Authorize(Roles = "Admin, HR")]
         [HttpPost("create")]
         public async Task<IActionResult> Create(CreateClotheDto dto)
         {
@@ -56,6 +57,7 @@ namespace neotonic.Controllers
                 IsActive = clothe.IsActive
             });
         }
+        [Authorize(Roles = "Admin, HR")]
         [HttpPut("update/{id}")]
         public async Task<IActionResult> Update(int id, UpdateClotheDto dto)
         {
@@ -118,7 +120,7 @@ namespace neotonic.Controllers
                 PageSize = pageSize
             });
         }
-        [Authorize(Roles = "Admin")]
+        [Authorize(Roles = "Admin, HR")]
         [HttpPut("status/{id}")]
         public async Task<IActionResult> ChangeStatus(int id, ChangeStatusDto dto)
         {
@@ -139,7 +141,7 @@ namespace neotonic.Controllers
 
             return Ok(new { message = $"clothe {(dto.IsActive ? "activated" : "deactivated")} successfully|القطعة القماشية {(dto.IsActive ? "تم تفعيله" : "تم تعطيله")} بنجاح" });
         }
-        [Authorize(Roles = "Admin")]
+        [Authorize(Roles = "Admin, HR")]
         [HttpDelete("delete/{id}")]
         public async Task<IActionResult> Delete(int id)
         {

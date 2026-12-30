@@ -25,6 +25,7 @@ namespace neotonic.Controllers
             _context = context;
             _auditLogService = auditLogService;
         }
+        [Authorize(Roles = "Admin, Manager")]
         [HttpPost("create")]
         public async Task<IActionResult> Create(CreateMaterialTypeDto dto)
         {
@@ -54,6 +55,7 @@ namespace neotonic.Controllers
     HttpContext.Connection.RemoteIpAddress?.ToString());
             return Ok(type);
         }
+        [Authorize(Roles = "Admin, Manager")]
         [HttpPut("update/{id}")]
         public async Task<IActionResult> Update(CreateMaterialTypeDto dto, int id)
         {
@@ -125,6 +127,7 @@ namespace neotonic.Controllers
 
             return Ok(result);
         }
+        [Authorize(Roles = "Admin")]
         [HttpDelete("delete/{id}")]
         [Authorize(Roles = "Admin")]
         public async Task<IActionResult> Delete(int id)
@@ -154,7 +157,7 @@ namespace neotonic.Controllers
     HttpContext.Connection.RemoteIpAddress?.ToString());
             return Ok(new { message = "Material Type deleted successfully|تم حذف نوع المادة بنجاح" });
         }
-        [Authorize(Roles = "Admin")]
+        [Authorize(Roles = "Admin, Manager")]
         [HttpPut("status/{id}")]
         public async Task<IActionResult> ChangeStatus(int id, ChangeStatusDto dto)
         {

@@ -26,6 +26,7 @@ namespace neotonic.Controllers
             _auditLogService = auditLogService;
             _context = context;
         }
+        [Authorize(Roles = "Admin, Technical, Warehouse")]
         [HttpPost("create")]
         public async Task<IActionResult> Create(CreateBoxPathDto dto)
         {
@@ -55,6 +56,7 @@ namespace neotonic.Controllers
     HttpContext.Connection.RemoteIpAddress?.ToString());
             return Ok(boxpath);
         }
+        [Authorize(Roles = "Admin, Technical, Warehouse")]
         [HttpPut("update/{id}")]
         public async Task<IActionResult> Update(UpdateBoxPathDto dto, int id)
         {
@@ -126,6 +128,7 @@ namespace neotonic.Controllers
 
             return Ok(result);
         }
+        [Authorize(Roles = "Admin, Technical, Warehouse")]
         [HttpDelete("delete/{id}")]
         [Authorize(Roles = "Admin")]
         public async Task<IActionResult> Delete(int id)
@@ -157,7 +160,7 @@ namespace neotonic.Controllers
 
             return Ok(new { message = "Box Path deleted successfully|تم حذف مسار الصندوق بنجاح" });
         }
-        [Authorize(Roles = "Admin")]
+        [Authorize(Roles = "Admin, Technical, Warehouse")]
         [HttpPut("status/{id}")]
         public async Task<IActionResult> ChangeStatus(int id, ChangeStatusDto dto)
         {

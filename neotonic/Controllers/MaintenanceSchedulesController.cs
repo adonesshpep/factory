@@ -29,7 +29,7 @@ namespace neotonic.Controllers
         // -------------------------------------------------------------
         // Create header
         // -------------------------------------------------------------
-        [Authorize(Roles = "Admin, Maintenance")]
+        [Authorize(Roles = "Admin, Maintenance, Manager, Technical")]
         [HttpPost("create")]
         public async Task<IActionResult> Create(CreateMaintenanceScheduleDto dto)
         {
@@ -60,7 +60,7 @@ namespace neotonic.Controllers
         // -------------------------------------------------------------
         // Bulk replace details (the whole grid)
         // -------------------------------------------------------------
-        [Authorize(Roles = "Admin, Maintenance")]
+        [Authorize(Roles = "Admin, Maintenance, Manager, Technical")]
         [HttpPut("{id}/details")]
         public async Task<IActionResult> ReplaceDetails(int id, UpdateMaintenanceScheduleDetailsDto dto)
         {

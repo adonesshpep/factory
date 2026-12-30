@@ -25,7 +25,7 @@ namespace neotonic.Controllers
             _auditLogService = auditLogService;
         }
 
-        [Authorize(Roles = "Admin, Technical")]
+        [Authorize(Roles = "Admin, Manager")]
         [HttpPost("create")]
         public async Task<IActionResult> Create(CreateAnnualPlanDto dto)
         {
@@ -84,7 +84,7 @@ namespace neotonic.Controllers
             return Ok(await ToResponseDto(plan.Id));
         }
 
-        [Authorize(Roles = "Admin, Technical")]
+        [Authorize(Roles = "Admin, Manager")]
         [HttpPut("update/{id}")]
         public async Task<IActionResult> Update(int id, UpdateAnnualPlanDto dto)
         {
@@ -241,7 +241,7 @@ namespace neotonic.Controllers
             return Ok(await ToResponseDto(id));
         }
 
-        [Authorize(Roles = "Admin, Technical, Manager")]
+        [Authorize(Roles = "Admin, Manager")]
         [HttpPut("status/{id}")]
         public async Task<IActionResult> ChangeStatus(int id, ChangeStatusDto dto)
         {

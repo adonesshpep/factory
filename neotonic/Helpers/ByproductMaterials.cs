@@ -11,10 +11,10 @@ namespace neotonic.Helpers
         public static string? Validate(Product product, decimal impurityWeight, decimal sedimentaryWeight)
         {
             if (impurityWeight > 0 && product.ImpurityMaterialId is null)
-                return "Product has no impurity material configured; impurity weight must be zero";
+                return "Product has no impurity material configured; impurity weight must be zero|المنتج لا يحتوي على مادة شوائب مُعدة؛ يجب أن يكون وزن الشوائب صفراً";
 
             if (sedimentaryWeight > 0 && product.SedimentaryMaterialId is null)
-                return "Product has no sedimentary material configured; sedimentary weight must be zero";
+                return "Product has no sedimentary material configured; sedimentary weight must be zero|المنتج لا يحتوي على مادة رواسب مُعدة؛ يجب أن يكون وزن الرواسب صفراً";
 
             return null;
         }

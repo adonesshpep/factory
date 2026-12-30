@@ -183,7 +183,8 @@ namespace neotonic.Controllers
             return Ok(await ToResponseDto(order.Id));
         }
 
-        [HttpPut("{id}/finish")]
+        [Authorize(Roles = "Admin, Production, Warehouse, Warehouse Keeper")]
+                [HttpPut("{id}/finish")]
         public async Task<IActionResult> Finish(int id, FinishTransferOrderDto dto)
         {
             var order = await _context.ReleaseOrders.FirstOrDefaultAsync(o => o.Id == id);

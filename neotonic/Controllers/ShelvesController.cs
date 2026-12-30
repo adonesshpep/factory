@@ -25,7 +25,7 @@ namespace neotonic.Controllers
             _auditLogService = auditLogService;
         }
 
-        [Authorize(Roles = "Admin")]
+        [Authorize(Roles = "Admin, Warehouse")]
         [HttpPost("create")]
         public async Task<IActionResult> Create(CreateShelfDto dto)
         {
@@ -61,7 +61,7 @@ namespace neotonic.Controllers
             return Ok(await ToResponseDto(shelf.Id));
         }
 
-        [Authorize(Roles = "Admin")]
+        [Authorize(Roles = "Admin, Warehouse")]
         [HttpPut("update/{id}")]
         public async Task<IActionResult> Update(int id, UpdateShelfDto dto)
         {
@@ -125,7 +125,7 @@ namespace neotonic.Controllers
             });
         }
 
-        [Authorize(Roles = "Admin")]
+        [Authorize(Roles = "Admin, Warehouse")]
         [HttpPut("status/{id}")]
         public async Task<IActionResult> ChangeStatus(int id, ChangeStatusDto dto)
         {
@@ -144,7 +144,7 @@ namespace neotonic.Controllers
             return Ok(new { message = $"Shelf {(dto.IsActive ? "activated" : "deactivated")} successfully|الرف {(dto.IsActive ? "تم تفعيله" : "تم تعطيله")} بنجاح" });
         }
 
-        [Authorize(Roles = "Admin")]
+        [Authorize(Roles = "Admin, Warehouse")]
         [HttpDelete("delete/{id}")]
         public async Task<IActionResult> Delete(int id)
         {
