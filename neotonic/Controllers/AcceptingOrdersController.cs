@@ -19,11 +19,13 @@ namespace neotonic.Controllers
     {
         private readonly AppDbContext _context;
         private readonly IAuditLogService _audit;
+        private readonly INotificationService _notifications;
 
-        public AcceptingOrdersController(AppDbContext context, IAuditLogService audit)
+        public AcceptingOrdersController(AppDbContext context, IAuditLogService audit, INotificationService notifications)
         {
             _context = context;
             _audit = audit;
+            _notifications = notifications;
         }
 
         private string CurrentUserId() =>
@@ -155,6 +157,13 @@ namespace neotonic.Controllers
                 return Conflict(new { message = "Only New accepting orders can be marked as Done|يمكن تعليم أوامر القبول الجديدة كمكتملة فقط" });
 
             order.Status = AcceptingOrderStatuses.Done;
+
+            await _notifications.NotifyRolesAsync(
+                new[] { "Warehouse", "Warehouse Keeper" },
+                $"Accepting order {order.Number} is Done; execute it to move boxes to Accepted|أمر القبول {order.Number} مكتمل؛ قم بتنفيذه لنقل الصناديق إلى المقبول",
+                NotificationRelatedTypes.AcceptingOrderDone,
+                relatedId: order.Id,
+                type: NotificationKinds.Action);
             await _context.SaveChangesAsync();
 
             await _audit.LogAsync(User, "MarkAcceptingOrderDone",
@@ -223,6 +232,13 @@ namespace neotonic.Controllers
                         box.LocationId = aLocation.Id;
                         box.ShelfId = null;
 
+                        await _notifications.NotifyRolesAsync(
+                            new[] { "Warehouse", "Warehouse Keeper" },
+                            $"Box {box.Barcode} moved to {aLocation.NameEn}; put it away|تم نقل الصندوق {box.Barcode} إلى {aLocation.NameAr}؛ قم بوضعه على الرف",
+                            NotificationRelatedTypes.BoxNeedsPutAway,
+                            relatedId: box.Id,
+                            type: NotificationKinds.Action);
+
                         _context.StockMoves.Add(new StockMove
                         {
                             UomId = box.Id,
@@ -264,6 +280,13 @@ namespace neotonic.Controllers
 
                         box.Quantity -= line.Quantity;
 
+                        await _notifications.NotifyRolesAsync(
+                            new[] { "Warehouse", "Warehouse Keeper" },
+                            $"Box {child.Barcode} moved to {aLocation.NameEn}; put it away|تم نقل الصندوق {child.Barcode} إلى {aLocation.NameAr}؛ قم بوضعه على الرف",
+                            NotificationRelatedTypes.BoxNeedsPutAway,
+                            relatedId: child.Id,
+                            type: NotificationKinds.Action);
+
                         _context.StockMoves.Add(new StockMove
                         {
                             UomId = child.Id,
@@ -285,6 +308,7 @@ namespace neotonic.Controllers
                 }
 
                 order.Status = AcceptingOrderStatuses.Executed;
+                await _notifications.MarkRelatedDoneAsync(NotificationRelatedTypes.AcceptingOrderDone, order.Id);
                 await _context.SaveChangesAsync();
                 await tx.CommitAsync();
 
@@ -507,6 +531,8 @@ namespace neotonic.Controllers
             {
                 return Conflict(await _context.GetDeleteConflictsAsync(order));
             }
+
+            await _notifications.MarkRelatedDoneAsync(NotificationRelatedTypes.AcceptingOrderDone, id);
 
             await _audit.LogAsync(User, "DeleteAcceptingOrder",
                 $"Deleted accepting order '{order.Number}' (Id: {order.Id})",

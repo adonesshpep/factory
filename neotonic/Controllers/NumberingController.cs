@@ -67,6 +67,10 @@ namespace neotonic.Controllers
                     await NextStringAsync(_context.AnnualPlans.Select(x => x.Number)),
                 NumberingEntities.RFQ =>
                     await NextStringAsync(_context.RFQs.Select(x => x.Number)),
+                NumberingEntities.SampleManufacturing =>
+                    await NextPerTypeSampleAsync(SampleTypes.Manufacturing),
+                NumberingEntities.SampleSedimentary =>
+                    await NextPerTypeSampleAsync(SampleTypes.Sedimentary),
                 NumberingEntities.ContractReview =>
                     await NextStringAsync(_context.ContractReviews.Select(x => x.Number)),
                 NumberingEntities.PurchaseOrder =>
@@ -106,6 +110,19 @@ namespace neotonic.Controllers
                 if (!string.IsNullOrWhiteSpace(n) && long.TryParse(n.Trim(), out var v) && v > max)
                     max = v;
             }
+            return (max + 1).ToString();
+        }
+        private async Task<string> NextPerTypeSampleAsync(SampleTypes sampleType)
+        {
+            var existing = await _context.Samples
+                .Where(s => s.SampleType == sampleType)
+                .Select(s => s.Number)
+                .ToListAsync();
+
+            var max = -1;   // so the first one is "0"
+            foreach (var n in existing)
+                if (int.TryParse(n, out var v) && v > max) max = v;
+
             return (max + 1).ToString();
         }
     }

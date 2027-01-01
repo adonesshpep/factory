@@ -29,13 +29,13 @@ namespace neotonic.Helpers
         {
             var idx = GetCurrentStepIndex(protocolLocations, currentLocationId);
             if (idx < 0)
-                throw new InvalidOperationException("Boxes are not in a location belonging to this protocol");
+                throw new InvalidOperationException("Boxes are not in a location belonging to this protocol|الصناديق ليست في موقع ينتمي إلى هذا البروتوكول");
 
             if (idx == protocolLocations.Count - 1)
             {
                 var i2Acc = await context.Locations
                     .FirstOrDefaultAsync(l => l.InventoryId == InventoryIds.Preparing && l.Zone == InventoryZones.Accepted, ct)
-                    ?? throw new InvalidOperationException("I2 accepted zone not seeded");
+                    ?? throw new InvalidOperationException("I2 accepted zone not seeded|منطقة قبول I2 غير مُهيأة");
                 return i2Acc.Id;
             }
 

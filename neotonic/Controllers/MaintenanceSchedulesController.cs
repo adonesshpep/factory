@@ -19,11 +19,13 @@ namespace neotonic.Controllers
     {
         private readonly AppDbContext _context;
         private readonly IAuditLogService _audit;
+        private readonly INotificationService _notifications;
 
-        public MaintenanceSchedulesController(AppDbContext context, IAuditLogService audit)
+        public MaintenanceSchedulesController(AppDbContext context, IAuditLogService audit, INotificationService notifications)
         {
             _context = context;
             _audit = audit;
+            _notifications = notifications;
         }
 
         // -------------------------------------------------------------
@@ -198,6 +200,9 @@ namespace neotonic.Controllers
             detail.CompletedByUserId = User.FindFirst(System.IdentityModel.Tokens.Jwt.JwtRegisteredClaimNames.Sub)?.Value;
             await _context.SaveChangesAsync();
 
+            // E1: Completing a scheduled maintenance cell closes its Maintenance reminder Action task.
+            await _notifications.MarkRelatedDoneAsync(NotificationRelatedTypes.MaintenanceScheduled, detail.Id);
+
             await _audit.LogAsync(User, "CompleteMaintenanceScheduleDetail",
                 $"Marked maintenance cell as completed (DetailId: {detail.Id}, MachineId: {detail.MachineId}, {detail.Month}/{detail.Week})",
                 HttpContext.Connection.RemoteIpAddress?.ToString());
@@ -280,6 +285,11 @@ namespace neotonic.Controllers
             var schedule = await _context.MaintenanceSchedules.FindAsync(id);
             if (schedule is null) return NotFound(new { message = "Maintenance schedule not found|جدول الصيانة غير موجود" });
 
+            var detailIds = await _context.MaintenanceScheduleDetails
+                .Where(d => d.MaintenanceScheduleId == schedule.Id)
+                .Select(d => d.Id)
+                .ToListAsync();
+
             _context.MaintenanceSchedules.Remove(schedule);
 
             try { await _context.SaveChangesAsync(); }
@@ -288,6 +298,8 @@ namespace neotonic.Controllers
                 var conflictPayload = await _context.GetDeleteConflictsAsync(schedule);
                 return Conflict(conflictPayload);
             }
+
+            await _notifications.MarkRelatedDoneForIdsAsync(NotificationRelatedTypes.MaintenanceScheduled, detailIds);
 
             await _audit.LogAsync(User, "DeleteMaintenanceSchedule",
                 $"Deleted maintenance schedule for year {schedule.Year} (Id: {schedule.Id})",

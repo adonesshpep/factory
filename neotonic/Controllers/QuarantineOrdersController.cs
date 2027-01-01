@@ -19,11 +19,13 @@ namespace neotonic.Controllers
     {
         private readonly AppDbContext _context;
         private readonly IAuditLogService _audit;
+        private readonly INotificationService _notifications;
 
-        public QuarantineOrdersController(AppDbContext context, IAuditLogService audit)
+        public QuarantineOrdersController(AppDbContext context, IAuditLogService audit, INotificationService notifications)
         {
             _context = context;
             _audit = audit;
+            _notifications = notifications;
         }
 
         // ============================================================
@@ -126,6 +128,7 @@ namespace neotonic.Controllers
 
                 _context.QuarantineOrders.Add(order);
                 await _context.SaveChangesAsync();
+                await _notifications.CloseRejectedCertificateTasksForBoxesAsync(uomIds);
                 await tx.CommitAsync();
 
                 await _audit.LogAsync(User, "CreateQuarantineOrder",
@@ -155,6 +158,13 @@ namespace neotonic.Controllers
                 return Conflict(new { message = "Only New quarantine orders can be marked as Done|يمكن تعليم أوامر الحجر الجديدة كمكتملة فقط" });
 
             order.Status = QuarantineOrderStatuses.Done;
+
+            await _notifications.NotifyRolesAsync(
+                new[] { "Warehouse", "Warehouse Keeper" },
+                $"Quarantine order {order.Number} is Done; execute it to move boxes to Quarantine|أمر الحجر {order.Number} مكتمل؛ قم بتنفيذه لنقل الصناديق إلى الحجر",
+                NotificationRelatedTypes.QuarantineOrderDone,
+                relatedId: order.Id,
+                type: NotificationKinds.Action);
             await _context.SaveChangesAsync();
 
             await _audit.LogAsync(User, "MarkQuarantineOrderDone",
@@ -222,6 +232,13 @@ namespace neotonic.Controllers
                         box.LocationId = qLoc.Id;
                         box.ShelfId = null;
 
+                        await _notifications.NotifyRolesAsync(
+                            new[] { "Warehouse", "Warehouse Keeper" },
+                            $"Box {box.Barcode} moved to {qLoc.NameEn}; put it away|تم نقل الصندوق {box.Barcode} إلى {qLoc.NameAr}؛ قم بوضعه على الرف",
+                            NotificationRelatedTypes.BoxNeedsPutAway,
+                            relatedId: box.Id,
+                            type: NotificationKinds.Action);
+
                         _context.StockMoves.Add(new StockMove
                         {
                             UomId = box.Id,
@@ -262,6 +279,13 @@ namespace neotonic.Controllers
 
                         box.Quantity -= line.Quantity;
 
+                        await _notifications.NotifyRolesAsync(
+                            new[] { "Warehouse", "Warehouse Keeper" },
+                            $"Box {child.Barcode} moved to {qLoc.NameEn}; put it away|تم نقل الصندوق {child.Barcode} إلى {qLoc.NameAr}؛ قم بوضعه على الرف",
+                            NotificationRelatedTypes.BoxNeedsPutAway,
+                            relatedId: child.Id,
+                            type: NotificationKinds.Action);
+
                         _context.StockMoves.Add(new StockMove
                         {
                             UomId = child.Id,
@@ -283,6 +307,7 @@ namespace neotonic.Controllers
                 }
 
                 order.Status = QuarantineOrderStatuses.Executed;
+                await _notifications.MarkRelatedDoneAsync(NotificationRelatedTypes.QuarantineOrderDone, order.Id);
                 await _context.SaveChangesAsync();
                 await tx.CommitAsync();
 
@@ -419,6 +444,8 @@ namespace neotonic.Controllers
             }
 
             await _context.SaveChangesAsync();
+            if (dto.Lines is not null)
+                await _notifications.CloseRejectedCertificateTasksForBoxesAsync(newLineUomIds);
 
             await _audit.LogAsync(User, "UpdateQuarantineOrder",
                 $"Updated quarantine order (Id: {order.Id}, Number: {order.Number})",
@@ -506,6 +533,8 @@ namespace neotonic.Controllers
             {
                 return Conflict(await _context.GetDeleteConflictsAsync(order));
             }
+
+            await _notifications.MarkRelatedDoneAsync(NotificationRelatedTypes.QuarantineOrderDone, id);
 
             await _audit.LogAsync(User, "DeleteQuarantineOrder",
                 $"Deleted quarantine order '{order.Number}' (Id: {order.Id})",

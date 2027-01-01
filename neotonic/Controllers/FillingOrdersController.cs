@@ -21,12 +21,14 @@ namespace neotonic.Controllers
         private readonly AppDbContext _context;
         private readonly IAuditLogService _audit;
         private readonly ITransferOrderService _transfer;
+        private readonly INotificationService _notifications;
 
-        public FillingOrdersController(AppDbContext context, IAuditLogService audit, ITransferOrderService transfer)
+        public FillingOrdersController(AppDbContext context, IAuditLogService audit, ITransferOrderService transfer, INotificationService notifications)
         {
             _context = context;
             _audit = audit;
             _transfer = transfer;
+            _notifications = notifications;
         }
 
         private string CurrentUserId() =>
@@ -296,10 +298,21 @@ namespace neotonic.Controllers
                 foreach (var ro in order.ReleaseOrders)
                 {
                     if (ro.TransferOrderId is null)
-                        throw new InvalidOperationException($"Release order {ro.Number} has no transfer order");
+                        throw new InvalidOperationException($"Release order {ro.Number} has no transfer order|أمر الصرف {ro.Number} لا يحتوي على أمر تحويل");
                     await _transfer.MarkDoneAsync(ro.TransferOrderId.Value);
                 }
                 order.Status = FillingOrderStatuses.Done;
+
+                foreach (var ro in order.ReleaseOrders)
+                {
+                    await _notifications.NotifyRolesAsync(
+                        new[] { "Warehouse", "Warehouse Keeper" },
+                        $"Filling order {order.Number}: release order {ro.Number} is Done and ready to finish|أمر التعبئة {order.Number}: أمر الصرف {ro.Number} مكتمل وجاهز للإنهاء",
+                        NotificationRelatedTypes.ReleaseOrderDone,
+                        relatedId: ro.Id,
+                        type: NotificationKinds.Action);
+                }
+
                 await _context.SaveChangesAsync();
                 await tx.CommitAsync();
 
@@ -339,6 +352,8 @@ namespace neotonic.Controllers
                 });
 
             order.Status = FillingOrderStatuses.InProgress;
+            await _notifications.MarkRelatedDoneAsync(
+                NotificationRelatedTypes.FillingOrderReadyToStart, order.Id);
             await _context.SaveChangesAsync();
 
             await _audit.LogAsync(User, "StartFillingOrder",
@@ -843,7 +858,7 @@ namespace neotonic.Controllers
 
                     if (usedQty < 0 || usedQty > box.Quantity)
                         throw new InvalidOperationException(
-                            $"Used quantity ({usedQty}) for packaging box {box.Barcode} must be between 0 and {box.Quantity}");
+                            $"Used quantity ({usedQty}) for packaging box {box.Barcode} must be between 0 and {box.Quantity}|الكمية المستخدمة ({usedQty}) لصندوق التعبئة والتغليف {box.Barcode} يجب أن تكون بين 0 و {box.Quantity}");
 
                     if (usedQty == 0)
                     {
@@ -948,6 +963,17 @@ namespace neotonic.Controllers
                 }
 
                 order.Status = FillingOrderStatuses.Executed;
+
+                await _notifications.MarkRelatedDoneAsync(
+                    NotificationRelatedTypes.FillingOrderReadyToStart, order.Id);
+
+                await _notifications.NotifyRolesAsync(
+                    new[] { "QA", "Quality Manager" },
+                    $"Filling order {order.Number} finished — sellable boxes are in Ready-to-Sell quarantine awaiting QC/accepting|أمر التعبئة {order.Number} انتهى — صناديق المنتج الجاهز موجودة في حجر الجاهز بانتظار الفحص/الاستلام",
+                    NotificationRelatedTypes.FillingOrderOutputInQuarantine,
+                    relatedId: order.Id,
+                    type: NotificationKinds.Info);
+
                 await _context.SaveChangesAsync();
                 await tx.CommitAsync();
 
@@ -1184,6 +1210,7 @@ namespace neotonic.Controllers
             await using var tx = await _context.Database.BeginTransactionAsync();
             try
             {
+                var releaseOrderIds = order.ReleaseOrders.Select(r => r.Id).ToList();
                 var transferIds = order.ReleaseOrders.Where(r => r.TransferOrderId.HasValue)
                     .Select(r => r.TransferOrderId!.Value).ToList();
                 _context.ReleaseOrders.RemoveRange(order.ReleaseOrders);
@@ -1194,6 +1221,10 @@ namespace neotonic.Controllers
                 }
                 _context.FillingOrders.Remove(order);
                 await _context.SaveChangesAsync();
+                await _notifications.MarkRelatedDoneForIdsAsync(
+                    NotificationRelatedTypes.ReleaseOrderDone, releaseOrderIds);
+                await _notifications.MarkRelatedDoneAsync(
+                    NotificationRelatedTypes.FillingOrderReadyToStart, order.Id);
                 await tx.CommitAsync();
                 await _audit.LogAsync(User, "DeleteFillingOrder",
                     $"Deleted filling order '{order.Number}' (Id: {order.Id})",

@@ -13,7 +13,7 @@ namespace neotonic.Helpers
             this AppDbContext context, int productId, string lotCode, CancellationToken ct = default)
         {
             if (string.IsNullOrWhiteSpace(lotCode))
-                throw new InvalidOperationException("Lot code is required");
+                throw new InvalidOperationException("Lot code is required|رمز التشغيلة مطلوب");
 
             var prefix = lotCode.Trim();
             var prefixWithDot = prefix + ".";

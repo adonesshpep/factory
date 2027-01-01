@@ -19,11 +19,13 @@ namespace neotonic.Controllers
     {
         private readonly AppDbContext _context;
         private readonly IAuditLogService _audit;
+        private readonly INotificationService _notifications;
 
-        public ManufacturingCertificatesController(AppDbContext context, IAuditLogService audit)
+        public ManufacturingCertificatesController(AppDbContext context, IAuditLogService audit, INotificationService notifications)
         {
             _context = context;
             _audit = audit;
+            _notifications = notifications;
         }
 
         // ============================================================
@@ -105,6 +107,15 @@ namespace neotonic.Controllers
                 return Conflict(new { message = "A manufacturing certificate with this number already exists|شهادة تصنيع بهذا الرقم موجودة بالفعل" });
             }
 
+            await _notifications.CloseSampleCertificateTasksAsync(sample.Id);
+            await _notifications.NotifyAsync(
+                "Admin",
+                $"Manufacturing certificate {cert.Number} is pending a result|شهادة التصنيع {cert.Number} بانتظار تحديد النتيجة",
+                NotificationRelatedTypes.ManufacturingCertificatePendingResult,
+                relatedId: cert.Id,
+                type: NotificationKinds.Action);
+            await _context.SaveChangesAsync();
+
             await _audit.LogAsync(User, "CreateManufacturingCertificate",
                 $"Created manufacturing certificate '{cert.Number}' for MO {order.Number}, sample {sample.Number}, step {step.StepNameEn} (Id: {cert.Id})",
                 HttpContext.Connection.RemoteIpAddress?.ToString());
@@ -185,6 +196,20 @@ namespace neotonic.Controllers
 
             cert.Result = result;
             cert.RejectionReason = reason;
+
+            await _notifications.MarkRelatedDoneAsync(
+                NotificationRelatedTypes.ManufacturingCertificatePendingResult, cert.Id);
+
+            if (result == AnalysisResults.Rejected)
+            {
+                await _notifications.NotifyRolesAsync(
+                    new[] { "Admin", "QA", "Quality Manager" },
+                    $"Manufacturing certificate {cert.Number} rejected ({reason})|شهادة التصنيع {cert.Number} مرفوضة ({reason})",
+                    NotificationRelatedTypes.ManufacturingCertificateRejected,
+                    relatedId: cert.Id,
+                    type: NotificationKinds.Info);
+            }
+
             await _context.SaveChangesAsync();
 
             await _audit.LogAsync(User, "SetManufacturingCertificateResult",
@@ -285,6 +310,13 @@ namespace neotonic.Controllers
             {
                 return Conflict(await _context.GetDeleteConflictsAsync(cert));
             }
+
+            await _notifications.MarkRelatedDoneAsync(
+                NotificationRelatedTypes.ManufacturingCertificatePendingResult, cert.Id);
+            await _notifications.MarkRelatedDoneAsync(
+                NotificationRelatedTypes.ManufacturingCertificateRejected, cert.Id);
+            await _notifications.NotifySampleNeedsCertificateAsync(cert.SampleId);
+            await _context.SaveChangesAsync();
 
             await _audit.LogAsync(User, "DeleteManufacturingCertificate",
                 $"Deleted manufacturing certificate '{cert.Number}' (Id: {cert.Id})",

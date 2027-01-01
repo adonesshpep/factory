@@ -1811,6 +1811,244 @@ namespace neotonic.Migrations
                     b.ToTable("grinding_reports");
                 });
 
+            modelBuilder.Entity("neotonic.Models.HR.AttendanceEntry", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<int>("AttendanceSheetId")
+                        .HasColumnType("int")
+                        .HasColumnName("attendance_sheet_id");
+
+                    b.Property<TimeOnly?>("CheckIn")
+                        .HasColumnType("time")
+                        .HasColumnName("check_in");
+
+                    b.Property<TimeOnly?>("CheckOut")
+                        .HasColumnType("time")
+                        .HasColumnName("check_out");
+
+                    b.Property<DateOnly>("EntryDate")
+                        .HasColumnType("date")
+                        .HasColumnName("entry_date");
+
+                    b.Property<string>("Note")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)")
+                        .HasColumnName("note");
+
+                    b.Property<int>("Status")
+                        .HasColumnType("int")
+                        .HasColumnName("status");
+
+                    b.Property<int>("WorkerId")
+                        .HasColumnType("int")
+                        .HasColumnName("worker_id");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("WorkerId", "EntryDate");
+
+                    b.HasIndex("AttendanceSheetId", "WorkerId", "EntryDate")
+                        .IsUnique();
+
+                    b.ToTable("attendance_entries");
+                });
+
+            modelBuilder.Entity("neotonic.Models.HR.AttendanceSheet", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<DateOnly?>("ApprovalDate")
+                        .HasColumnType("date")
+                        .HasColumnName("approval_date");
+
+                    b.Property<int?>("ApprovedById")
+                        .HasColumnType("int")
+                        .HasColumnName("approved_by_id");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("bit")
+                        .HasColumnName("is_active");
+
+                    b.Property<int>("Month")
+                        .HasColumnType("int")
+                        .HasColumnName("month");
+
+                    b.Property<int>("PreparedById")
+                        .HasColumnType("int")
+                        .HasColumnName("prepared_by_id");
+
+                    b.Property<int>("Status")
+                        .HasColumnType("int")
+                        .HasColumnName("status");
+
+                    b.Property<int>("Year")
+                        .HasColumnType("int")
+                        .HasColumnName("year");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ApprovedById");
+
+                    b.HasIndex("PreparedById");
+
+                    b.HasIndex("Year", "Month")
+                        .IsUnique()
+                        .HasFilter("[is_active] = 1");
+
+                    b.ToTable("attendance_sheets", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_attendance_sheets_month", "[month] BETWEEN 1 AND 12");
+
+                            t.HasCheckConstraint("ck_attendance_sheets_year", "[year] BETWEEN 2000 AND 2100");
+                        });
+                });
+
+            modelBuilder.Entity("neotonic.Models.HR.EmployeeEvaluation", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<int>("DepartmentId")
+                        .HasColumnType("int")
+                        .HasColumnName("department_id");
+
+                    b.Property<string>("EmployeeComment")
+                        .HasMaxLength(2000)
+                        .HasColumnType("nvarchar(2000)")
+                        .HasColumnName("employee_comment");
+
+                    b.Property<DateOnly>("EvaluationDate")
+                        .HasColumnType("date")
+                        .HasColumnName("evaluation_date");
+
+                    b.Property<int>("EvaluationType")
+                        .HasColumnType("int")
+                        .HasColumnName("evaluation_type");
+
+                    b.Property<int>("EvaluatorId")
+                        .HasColumnType("int")
+                        .HasColumnName("evaluator_id");
+
+                    b.Property<string>("EvaluatorOpinion")
+                        .HasMaxLength(2000)
+                        .HasColumnType("nvarchar(2000)")
+                        .HasColumnName("evaluator_opinion");
+
+                    b.Property<DateOnly>("HireDate")
+                        .HasColumnType("date")
+                        .HasColumnName("hire_date");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("bit")
+                        .HasColumnName("is_active");
+
+                    b.Property<string>("JobTitle")
+                        .IsRequired()
+                        .HasMaxLength(150)
+                        .HasColumnType("nvarchar(150)")
+                        .HasColumnName("job_title");
+
+                    b.Property<string>("ManagementDecision")
+                        .HasMaxLength(2000)
+                        .HasColumnType("nvarchar(2000)")
+                        .HasColumnName("management_decision");
+
+                    b.Property<bool>("NeedsTraining")
+                        .HasColumnType("bit")
+                        .HasColumnName("needs_training");
+
+                    b.Property<bool>("RecommendDepartmentTransfer")
+                        .HasColumnType("bit")
+                        .HasColumnName("recommend_department_transfer");
+
+                    b.Property<bool>("RecommendJobTransfer")
+                        .HasColumnType("bit")
+                        .HasColumnName("recommend_job_transfer");
+
+                    b.Property<bool>("RecommendTermination")
+                        .HasColumnType("bit")
+                        .HasColumnName("recommend_termination");
+
+                    b.Property<int>("RewardsCount")
+                        .HasColumnType("int")
+                        .HasColumnName("rewards_count");
+
+                    b.Property<string>("TrainingDescription")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)")
+                        .HasColumnName("training_description");
+
+                    b.Property<int>("WarningsCount")
+                        .HasColumnType("int")
+                        .HasColumnName("warnings_count");
+
+                    b.Property<int>("WorkerId")
+                        .HasColumnType("int")
+                        .HasColumnName("worker_id");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("DepartmentId");
+
+                    b.HasIndex("EvaluationDate");
+
+                    b.HasIndex("EvaluatorId");
+
+                    b.HasIndex("WorkerId");
+
+                    b.ToTable("employee_evaluations", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_employee_evaluations_rewards", "[rewards_count] >= 0");
+
+                            t.HasCheckConstraint("ck_employee_evaluations_warnings", "[warnings_count] >= 0");
+                        });
+                });
+
+            modelBuilder.Entity("neotonic.Models.HR.EmployeeEvaluationScore", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<int>("CriterionNumber")
+                        .HasColumnType("int")
+                        .HasColumnName("criterion_number");
+
+                    b.Property<int>("EmployeeEvaluationId")
+                        .HasColumnType("int")
+                        .HasColumnName("employee_evaluation_id");
+
+                    b.Property<int>("Score")
+                        .HasColumnType("int")
+                        .HasColumnName("score");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("EmployeeEvaluationId", "CriterionNumber")
+                        .IsUnique();
+
+                    b.ToTable("employee_evaluation_scores", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_evaluation_scores_criterion", "[criterion_number] BETWEEN 1 AND 10");
+
+                            t.HasCheckConstraint("ck_evaluation_scores_score", "[score] BETWEEN 1 AND 10");
+                        });
+                });
+
             modelBuilder.Entity("neotonic.Models.HR.EmployeeFeedback", b =>
                 {
                     b.Property<int>("Id")
@@ -1887,6 +2125,870 @@ namespace neotonic.Migrations
                             t.HasCheckConstraint("ck_feedback_answers_question", "[question_number] BETWEEN 1 AND 10");
 
                             t.HasCheckConstraint("ck_feedback_answers_score", "[score] IN (2, 4, 6, 8, 10)");
+                        });
+                });
+
+            modelBuilder.Entity("neotonic.Models.HR.EmployeeFileChecklist", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<DateOnly?>("CompletionDeadline")
+                        .HasColumnType("date")
+                        .HasColumnName("completion_deadline");
+
+                    b.Property<string>("EmployeeName")
+                        .IsRequired()
+                        .HasMaxLength(150)
+                        .HasColumnType("nvarchar(150)")
+                        .HasColumnName("employee_name");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("bit")
+                        .HasColumnName("is_active");
+
+                    b.Property<DateOnly>("ReviewDate")
+                        .HasColumnType("date")
+                        .HasColumnName("review_date");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ReviewDate");
+
+                    b.ToTable("employee_file_checklists", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_file_checklists_deadline", "[completion_deadline] IS NULL OR [completion_deadline] >= [review_date]");
+                        });
+                });
+
+            modelBuilder.Entity("neotonic.Models.HR.EmployeeFileChecklistItem", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<int>("EmployeeFileChecklistId")
+                        .HasColumnType("int")
+                        .HasColumnName("employee_file_checklist_id");
+
+                    b.Property<bool>("IsPresent")
+                        .HasColumnType("bit")
+                        .HasColumnName("is_present");
+
+                    b.Property<int>("ItemNumber")
+                        .HasColumnType("int")
+                        .HasColumnName("item_number");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("EmployeeFileChecklistId", "ItemNumber")
+                        .IsUnique();
+
+                    b.ToTable("employee_file_checklist_items", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_file_checklist_items_number", "[item_number] >= 1");
+                        });
+                });
+
+            modelBuilder.Entity("neotonic.Models.HR.EmployeeWarning", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<int?>("DecidedById")
+                        .HasColumnType("int")
+                        .HasColumnName("decided_by_id");
+
+                    b.Property<DateOnly?>("DecisionDate")
+                        .HasColumnType("date")
+                        .HasColumnName("decision_date");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("bit")
+                        .HasColumnName("is_active");
+
+                    b.Property<int>("IssuedById")
+                        .HasColumnType("int")
+                        .HasColumnName("issued_by_id");
+
+                    b.Property<string>("Reason")
+                        .IsRequired()
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)")
+                        .HasColumnName("reason");
+
+                    b.Property<int>("Status")
+                        .HasColumnType("int")
+                        .HasColumnName("status");
+
+                    b.Property<DateOnly>("WarningDate")
+                        .HasColumnType("date")
+                        .HasColumnName("warning_date");
+
+                    b.Property<int>("WarningNumber")
+                        .HasColumnType("int")
+                        .HasColumnName("warning_number");
+
+                    b.Property<int>("WorkerId")
+                        .HasColumnType("int")
+                        .HasColumnName("worker_id");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("DecidedById");
+
+                    b.HasIndex("IssuedById");
+
+                    b.HasIndex("WarningDate");
+
+                    b.HasIndex("WorkerId", "WarningNumber");
+
+                    b.ToTable("employee_warnings", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_employee_warnings_number", "[warning_number] >= 1");
+                        });
+                });
+
+            modelBuilder.Entity("neotonic.Models.HR.EmploymentContract", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<bool>("CanTransferWorkplace")
+                        .HasColumnType("bit")
+                        .HasColumnName("can_transfer_workplace");
+
+                    b.Property<DateOnly>("ContractDate")
+                        .HasColumnType("date")
+                        .HasColumnName("contract_date");
+
+                    b.Property<int>("DailyWorkingHours")
+                        .HasColumnType("int")
+                        .HasColumnName("daily_working_hours");
+
+                    b.Property<DateOnly>("EndDate")
+                        .HasColumnType("date")
+                        .HasColumnName("end_date");
+
+                    b.Property<string>("FirstPartyAddress")
+                        .HasMaxLength(250)
+                        .HasColumnType("nvarchar(250)")
+                        .HasColumnName("first_party_address");
+
+                    b.Property<string>("FirstPartyCompanyName")
+                        .IsRequired()
+                        .HasMaxLength(150)
+                        .HasColumnType("nvarchar(150)")
+                        .HasColumnName("first_party_company_name");
+
+                    b.Property<string>("FirstPartyFatherName")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)")
+                        .HasColumnName("first_party_father_name");
+
+                    b.Property<string>("FirstPartyIdIssuePlace")
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)")
+                        .HasColumnName("first_party_id_issue_place");
+
+                    b.Property<string>("FirstPartyName")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)")
+                        .HasColumnName("first_party_name");
+
+                    b.Property<string>("FirstPartyNationalNumber")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)")
+                        .HasColumnName("first_party_national_number");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("bit")
+                        .HasColumnName("is_active");
+
+                    b.Property<int?>("JobApplicationId")
+                        .HasColumnType("int")
+                        .HasColumnName("job_application_id");
+
+                    b.Property<string>("SecondPartyAddress")
+                        .HasMaxLength(250)
+                        .HasColumnType("nvarchar(250)")
+                        .HasColumnName("second_party_address");
+
+                    b.Property<string>("SecondPartyFatherName")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)")
+                        .HasColumnName("second_party_father_name");
+
+                    b.Property<string>("SecondPartyIdIssuePlace")
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)")
+                        .HasColumnName("second_party_id_issue_place");
+
+                    b.Property<string>("SecondPartyMotherName")
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)")
+                        .HasColumnName("second_party_mother_name");
+
+                    b.Property<string>("SecondPartyName")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)")
+                        .HasColumnName("second_party_name");
+
+                    b.Property<string>("SecondPartyNationalNumber")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)")
+                        .HasColumnName("second_party_national_number");
+
+                    b.Property<string>("SecondPartyNationality")
+                        .HasMaxLength(60)
+                        .HasColumnType("nvarchar(60)")
+                        .HasColumnName("second_party_nationality");
+
+                    b.Property<DateOnly>("StartDate")
+                        .HasColumnType("date")
+                        .HasColumnName("start_date");
+
+                    b.Property<int>("WeeklyWorkingHours")
+                        .HasColumnType("int")
+                        .HasColumnName("weekly_working_hours");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("JobApplicationId");
+
+                    b.HasIndex("SecondPartyNationalNumber");
+
+                    b.HasIndex("StartDate");
+
+                    b.ToTable("employment_contracts", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_employment_contracts_daily_hours", "[daily_working_hours] BETWEEN 1 AND 9");
+
+                            t.HasCheckConstraint("ck_employment_contracts_dates", "[end_date] > [start_date]");
+
+                            t.HasCheckConstraint("ck_employment_contracts_weekly_hours", "[weekly_working_hours] BETWEEN 1 AND 48");
+                        });
+                });
+
+            modelBuilder.Entity("neotonic.Models.HR.JobApplication", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<DateOnly>("ApplicationDate")
+                        .HasColumnType("date")
+                        .HasColumnName("application_date");
+
+                    b.Property<DateOnly?>("BirthDate")
+                        .HasColumnType("date")
+                        .HasColumnName("birth_date");
+
+                    b.Property<string>("BirthPlace")
+                        .HasMaxLength(150)
+                        .HasColumnType("nvarchar(150)")
+                        .HasColumnName("birth_place");
+
+                    b.Property<bool?>("CompletedMilitaryService")
+                        .HasColumnType("bit")
+                        .HasColumnName("completed_military_service");
+
+                    b.Property<int?>("ComputerProficiency")
+                        .HasColumnType("int")
+                        .HasColumnName("computer_proficiency");
+
+                    b.Property<string>("ComputerPrograms")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)")
+                        .HasColumnName("computer_programs");
+
+                    b.Property<string>("CurrentResidence")
+                        .HasMaxLength(250)
+                        .HasColumnType("nvarchar(250)")
+                        .HasColumnName("current_residence");
+
+                    b.Property<string>("DiseasesDescription")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)")
+                        .HasColumnName("diseases_description");
+
+                    b.Property<string>("ExperienceAndSkills")
+                        .HasMaxLength(2000)
+                        .HasColumnType("nvarchar(2000)")
+                        .HasColumnName("experience_and_skills");
+
+                    b.Property<int?>("FamilyMembersCount")
+                        .HasColumnType("int")
+                        .HasColumnName("family_members_count");
+
+                    b.Property<string>("FatherName")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)")
+                        .HasColumnName("father_name");
+
+                    b.Property<string>("FirstName")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)")
+                        .HasColumnName("first_name");
+
+                    b.Property<string>("GraduationGrade")
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)")
+                        .HasColumnName("graduation_grade");
+
+                    b.Property<int?>("GraduationYear")
+                        .HasColumnType("int")
+                        .HasColumnName("graduation_year");
+
+                    b.Property<bool>("HasDiseases")
+                        .HasColumnType("bit")
+                        .HasColumnName("has_diseases");
+
+                    b.Property<string>("HrNotes")
+                        .HasMaxLength(2000)
+                        .HasColumnType("nvarchar(2000)")
+                        .HasColumnName("hr_notes");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("bit")
+                        .HasColumnName("is_active");
+
+                    b.Property<bool>("KnowsWorkSystem")
+                        .HasColumnType("bit")
+                        .HasColumnName("knows_work_system");
+
+                    b.Property<string>("LastName")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)")
+                        .HasColumnName("last_name");
+
+                    b.Property<string>("ManagementNotes")
+                        .HasMaxLength(2000)
+                        .HasColumnType("nvarchar(2000)")
+                        .HasColumnName("management_notes");
+
+                    b.Property<int?>("MaritalStatus")
+                        .HasColumnType("int")
+                        .HasColumnName("marital_status");
+
+                    b.Property<string>("MotherName")
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)")
+                        .HasColumnName("mother_name");
+
+                    b.Property<string>("PhoneNumber")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("nvarchar(30)")
+                        .HasColumnName("phone_number");
+
+                    b.Property<string>("PositionApplied")
+                        .IsRequired()
+                        .HasMaxLength(150)
+                        .HasColumnType("nvarchar(150)")
+                        .HasColumnName("position_applied");
+
+                    b.Property<string>("PostgraduateStudies")
+                        .HasMaxLength(300)
+                        .HasColumnType("nvarchar(300)")
+                        .HasColumnName("postgraduate_studies");
+
+                    b.Property<string>("PreviousWorkField")
+                        .HasMaxLength(300)
+                        .HasColumnType("nvarchar(300)")
+                        .HasColumnName("previous_work_field");
+
+                    b.Property<string>("Qualification")
+                        .HasMaxLength(150)
+                        .HasColumnType("nvarchar(150)")
+                        .HasColumnName("qualification");
+
+                    b.Property<string>("ReasonForLeaving")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)")
+                        .HasColumnName("reason_for_leaving");
+
+                    b.Property<bool>("Smokes")
+                        .HasColumnType("bit")
+                        .HasColumnName("smokes");
+
+                    b.Property<string>("WhyThisCompany")
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)")
+                        .HasColumnName("why_this_company");
+
+                    b.Property<bool>("WorkedBefore")
+                        .HasColumnType("bit")
+                        .HasColumnName("worked_before");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ApplicationDate");
+
+                    b.ToTable("job_applications", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_job_applications_family_members", "[family_members_count] IS NULL OR [family_members_count] >= 0");
+
+                            t.HasCheckConstraint("ck_job_applications_graduation_year", "[graduation_year] IS NULL OR [graduation_year] BETWEEN 1950 AND 2100");
+                        });
+                });
+
+            modelBuilder.Entity("neotonic.Models.HR.JobApplicationLanguage", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<int>("JobApplicationId")
+                        .HasColumnType("int")
+                        .HasColumnName("job_application_id");
+
+                    b.Property<string>("LanguageName")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)")
+                        .HasColumnName("language_name");
+
+                    b.Property<int>("Proficiency")
+                        .HasColumnType("int")
+                        .HasColumnName("proficiency");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("JobApplicationId");
+
+                    b.ToTable("job_application_languages");
+                });
+
+            modelBuilder.Entity("neotonic.Models.HR.LeaveRequest", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<int>("DepartmentId")
+                        .HasColumnType("int")
+                        .HasColumnName("department_id");
+
+                    b.Property<DateOnly>("EndDate")
+                        .HasColumnType("date")
+                        .HasColumnName("end_date");
+
+                    b.Property<DateOnly?>("HrDecisionDate")
+                        .HasColumnType("date")
+                        .HasColumnName("hr_decision_date");
+
+                    b.Property<int?>("HrManagerId")
+                        .HasColumnType("int")
+                        .HasColumnName("hr_manager_id");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("bit")
+                        .HasColumnName("is_active");
+
+                    b.Property<string>("JobTitle")
+                        .IsRequired()
+                        .HasMaxLength(150)
+                        .HasColumnType("nvarchar(150)")
+                        .HasColumnName("job_title");
+
+                    b.Property<DateOnly?>("ManagerDecisionDate")
+                        .HasColumnType("date")
+                        .HasColumnName("manager_decision_date");
+
+                    b.Property<int?>("ManagerId")
+                        .HasColumnType("int")
+                        .HasColumnName("manager_id");
+
+                    b.Property<string>("Reason")
+                        .IsRequired()
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)")
+                        .HasColumnName("reason");
+
+                    b.Property<DateOnly>("RequestDate")
+                        .HasColumnType("date")
+                        .HasColumnName("request_date");
+
+                    b.Property<DateOnly>("StartDate")
+                        .HasColumnType("date")
+                        .HasColumnName("start_date");
+
+                    b.Property<int>("Status")
+                        .HasColumnType("int")
+                        .HasColumnName("status");
+
+                    b.Property<string>("WorkPlace")
+                        .HasMaxLength(150)
+                        .HasColumnType("nvarchar(150)")
+                        .HasColumnName("work_place");
+
+                    b.Property<int>("WorkerId")
+                        .HasColumnType("int")
+                        .HasColumnName("worker_id");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("DepartmentId");
+
+                    b.HasIndex("HrManagerId");
+
+                    b.HasIndex("ManagerId");
+
+                    b.HasIndex("WorkerId", "StartDate");
+
+                    b.ToTable("leave_requests", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_leave_requests_dates", "[end_date] >= [start_date]");
+                        });
+                });
+
+            modelBuilder.Entity("neotonic.Models.HR.ManpowerPlan", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<DateOnly?>("ApprovalDate")
+                        .HasColumnType("date")
+                        .HasColumnName("approval_date");
+
+                    b.Property<int?>("ApprovedById")
+                        .HasColumnType("int")
+                        .HasColumnName("approved_by_id");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("bit")
+                        .HasColumnName("is_active");
+
+                    b.Property<int>("PreparedById")
+                        .HasColumnType("int")
+                        .HasColumnName("prepared_by_id");
+
+                    b.Property<DateOnly>("PreparedDate")
+                        .HasColumnType("date")
+                        .HasColumnName("prepared_date");
+
+                    b.Property<int>("Status")
+                        .HasColumnType("int")
+                        .HasColumnName("status");
+
+                    b.Property<int>("Year")
+                        .HasColumnType("int")
+                        .HasColumnName("year");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ApprovedById");
+
+                    b.HasIndex("PreparedById");
+
+                    b.HasIndex("Year")
+                        .IsUnique()
+                        .HasFilter("[is_active] = 1");
+
+                    b.ToTable("manpower_plans", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_manpower_plans_year", "[year] BETWEEN 2000 AND 2100");
+                        });
+                });
+
+            modelBuilder.Entity("neotonic.Models.HR.ManpowerPlanLine", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<int>("DepartmentId")
+                        .HasColumnType("int")
+                        .HasColumnName("department_id");
+
+                    b.Property<int>("ExistingCount")
+                        .HasColumnType("int")
+                        .HasColumnName("existing_count");
+
+                    b.Property<int>("ManpowerPlanId")
+                        .HasColumnType("int")
+                        .HasColumnName("manpower_plan_id");
+
+                    b.Property<string>("NeedTiming")
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)")
+                        .HasColumnName("need_timing");
+
+                    b.Property<int>("NeededCount")
+                        .HasColumnType("int")
+                        .HasColumnName("needed_count");
+
+                    b.Property<string>("Notes")
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)")
+                        .HasColumnName("notes");
+
+                    b.Property<string>("RequiredCompetencies")
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)")
+                        .HasColumnName("required_competencies");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("DepartmentId");
+
+                    b.HasIndex("ManpowerPlanId", "DepartmentId")
+                        .IsUnique();
+
+                    b.ToTable("manpower_plan_lines", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_manpower_plan_lines_existing", "[existing_count] >= 0");
+
+                            t.HasCheckConstraint("ck_manpower_plan_lines_needed", "[needed_count] >= 0");
+                        });
+                });
+
+            modelBuilder.Entity("neotonic.Models.HR.ProbationContract", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<DateOnly>("ContractDate")
+                        .HasColumnType("date")
+                        .HasColumnName("contract_date");
+
+                    b.Property<DateOnly>("EndDate")
+                        .HasColumnType("date")
+                        .HasColumnName("end_date");
+
+                    b.Property<string>("FirstPartyAddress")
+                        .HasMaxLength(250)
+                        .HasColumnType("nvarchar(250)")
+                        .HasColumnName("first_party_address");
+
+                    b.Property<string>("FirstPartyBirth")
+                        .HasMaxLength(150)
+                        .HasColumnType("nvarchar(150)")
+                        .HasColumnName("first_party_birth");
+
+                    b.Property<string>("FirstPartyFatherName")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)")
+                        .HasColumnName("first_party_father_name");
+
+                    b.Property<string>("FirstPartyMotherName")
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)")
+                        .HasColumnName("first_party_mother_name");
+
+                    b.Property<string>("FirstPartyName")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)")
+                        .HasColumnName("first_party_name");
+
+                    b.Property<string>("FirstPartyNationalId")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)")
+                        .HasColumnName("first_party_national_id");
+
+                    b.Property<string>("FirstPartyPhone")
+                        .HasMaxLength(30)
+                        .HasColumnType("nvarchar(30)")
+                        .HasColumnName("first_party_phone");
+
+                    b.Property<string>("FirstPartyRegistryNumber")
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)")
+                        .HasColumnName("first_party_registry_number");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("bit")
+                        .HasColumnName("is_active");
+
+                    b.Property<int?>("JobApplicationId")
+                        .HasColumnType("int")
+                        .HasColumnName("job_application_id");
+
+                    b.Property<string>("SecondPartyAddress")
+                        .HasMaxLength(250)
+                        .HasColumnType("nvarchar(250)")
+                        .HasColumnName("second_party_address");
+
+                    b.Property<string>("SecondPartyBirth")
+                        .HasMaxLength(150)
+                        .HasColumnType("nvarchar(150)")
+                        .HasColumnName("second_party_birth");
+
+                    b.Property<string>("SecondPartyFatherName")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)")
+                        .HasColumnName("second_party_father_name");
+
+                    b.Property<string>("SecondPartyMotherName")
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)")
+                        .HasColumnName("second_party_mother_name");
+
+                    b.Property<string>("SecondPartyName")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)")
+                        .HasColumnName("second_party_name");
+
+                    b.Property<string>("SecondPartyNationalId")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)")
+                        .HasColumnName("second_party_national_id");
+
+                    b.Property<string>("SecondPartyPhone")
+                        .HasMaxLength(30)
+                        .HasColumnType("nvarchar(30)")
+                        .HasColumnName("second_party_phone");
+
+                    b.Property<string>("SecondPartyRegistryNumber")
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)")
+                        .HasColumnName("second_party_registry_number");
+
+                    b.Property<DateOnly>("StartDate")
+                        .HasColumnType("date")
+                        .HasColumnName("start_date");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("JobApplicationId");
+
+                    b.HasIndex("SecondPartyNationalId");
+
+                    b.HasIndex("StartDate");
+
+                    b.ToTable("probation_contracts", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_probation_contracts_dates", "[end_date] >= [start_date]");
+                        });
+                });
+
+            modelBuilder.Entity("neotonic.Models.HR.ResignationRequest", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<int>("DepartmentId")
+                        .HasColumnType("int")
+                        .HasColumnName("department_id");
+
+                    b.Property<DateOnly>("EffectiveDate")
+                        .HasColumnType("date")
+                        .HasColumnName("effective_date");
+
+                    b.Property<string>("FatherName")
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)")
+                        .HasColumnName("father_name");
+
+                    b.Property<DateOnly?>("GeneralManagerDecisionDate")
+                        .HasColumnType("date")
+                        .HasColumnName("general_manager_decision_date");
+
+                    b.Property<int?>("GeneralManagerId")
+                        .HasColumnType("int")
+                        .HasColumnName("general_manager_id");
+
+                    b.Property<DateOnly?>("HrDecisionDate")
+                        .HasColumnType("date")
+                        .HasColumnName("hr_decision_date");
+
+                    b.Property<int?>("HrManagerId")
+                        .HasColumnType("int")
+                        .HasColumnName("hr_manager_id");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("bit")
+                        .HasColumnName("is_active");
+
+                    b.Property<string>("JobTitle")
+                        .IsRequired()
+                        .HasMaxLength(150)
+                        .HasColumnType("nvarchar(150)")
+                        .HasColumnName("job_title");
+
+                    b.Property<string>("Reason")
+                        .IsRequired()
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)")
+                        .HasColumnName("reason");
+
+                    b.Property<DateOnly>("RequestDate")
+                        .HasColumnType("date")
+                        .HasColumnName("request_date");
+
+                    b.Property<int>("Status")
+                        .HasColumnType("int")
+                        .HasColumnName("status");
+
+                    b.Property<bool>("VoluntaryDeclaration")
+                        .HasColumnType("bit")
+                        .HasColumnName("voluntary_declaration");
+
+                    b.Property<int>("WorkerId")
+                        .HasColumnType("int")
+                        .HasColumnName("worker_id");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("DepartmentId");
+
+                    b.HasIndex("EffectiveDate");
+
+                    b.HasIndex("GeneralManagerId");
+
+                    b.HasIndex("HrManagerId");
+
+                    b.HasIndex("WorkerId")
+                        .IsUnique()
+                        .HasFilter("[is_active] = 1 AND [status] <> 4");
+
+                    b.ToTable("resignation_requests", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_resignation_requests_dates", "[effective_date] >= [request_date]");
                         });
                 });
 
@@ -3135,6 +4237,16 @@ namespace neotonic.Migrations
                         .HasColumnType("datetime2")
                         .HasColumnName("created_at");
 
+                    b.Property<DateTime?>("DoneAt")
+                        .HasColumnType("datetime2")
+                        .HasColumnName("done_at");
+
+                    b.Property<bool>("IsDone")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bit")
+                        .HasDefaultValue(false)
+                        .HasColumnName("is_done");
+
                     b.Property<bool>("IsRead")
                         .HasColumnType("bit")
                         .HasColumnName("is_read");
@@ -3163,6 +4275,12 @@ namespace neotonic.Migrations
                         .HasColumnType("nvarchar(100)")
                         .HasColumnName("role");
 
+                    b.Property<int>("Type")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasDefaultValue(1)
+                        .HasColumnName("type");
+
                     b.Property<string>("UserId")
                         .HasMaxLength(450)
                         .HasColumnType("nvarchar(450)")
@@ -3173,6 +4291,8 @@ namespace neotonic.Migrations
                     b.HasIndex(new[] { "CreatedAt" }, "ix_notifications_created");
 
                     b.HasIndex(new[] { "Role", "IsRead" }, "ix_notifications_role_read");
+
+                    b.HasIndex(new[] { "Role", "Type", "IsDone" }, "ix_notifications_role_type_done");
 
                     b.HasIndex(new[] { "UserId", "IsRead" }, "ix_notifications_user_read");
 
@@ -5644,6 +6764,81 @@ namespace neotonic.Migrations
                     b.Navigation("Worker");
                 });
 
+            modelBuilder.Entity("neotonic.Models.HR.AttendanceEntry", b =>
+                {
+                    b.HasOne("neotonic.Models.HR.AttendanceSheet", "AttendanceSheet")
+                        .WithMany("Entries")
+                        .HasForeignKey("AttendanceSheetId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("neotonic.Models.Worker", "Worker")
+                        .WithMany()
+                        .HasForeignKey("WorkerId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("AttendanceSheet");
+
+                    b.Navigation("Worker");
+                });
+
+            modelBuilder.Entity("neotonic.Models.HR.AttendanceSheet", b =>
+                {
+                    b.HasOne("neotonic.Models.Worker", "ApprovedBy")
+                        .WithMany()
+                        .HasForeignKey("ApprovedById")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("neotonic.Models.Worker", "PreparedBy")
+                        .WithMany()
+                        .HasForeignKey("PreparedById")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("ApprovedBy");
+
+                    b.Navigation("PreparedBy");
+                });
+
+            modelBuilder.Entity("neotonic.Models.HR.EmployeeEvaluation", b =>
+                {
+                    b.HasOne("neotonic.Models.Department", "Department")
+                        .WithMany()
+                        .HasForeignKey("DepartmentId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("neotonic.Models.Worker", "Evaluator")
+                        .WithMany()
+                        .HasForeignKey("EvaluatorId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("neotonic.Models.Worker", "Worker")
+                        .WithMany()
+                        .HasForeignKey("WorkerId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Department");
+
+                    b.Navigation("Evaluator");
+
+                    b.Navigation("Worker");
+                });
+
+            modelBuilder.Entity("neotonic.Models.HR.EmployeeEvaluationScore", b =>
+                {
+                    b.HasOne("neotonic.Models.HR.EmployeeEvaluation", "EmployeeEvaluation")
+                        .WithMany("Scores")
+                        .HasForeignKey("EmployeeEvaluationId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("EmployeeEvaluation");
+                });
+
             modelBuilder.Entity("neotonic.Models.HR.EmployeeFeedback", b =>
                 {
                     b.HasOne("neotonic.Models.Department", "Department")
@@ -5671,6 +6866,177 @@ namespace neotonic.Migrations
                         .IsRequired();
 
                     b.Navigation("EmployeeFeedback");
+                });
+
+            modelBuilder.Entity("neotonic.Models.HR.EmployeeFileChecklistItem", b =>
+                {
+                    b.HasOne("neotonic.Models.HR.EmployeeFileChecklist", "EmployeeFileChecklist")
+                        .WithMany("Items")
+                        .HasForeignKey("EmployeeFileChecklistId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("EmployeeFileChecklist");
+                });
+
+            modelBuilder.Entity("neotonic.Models.HR.EmployeeWarning", b =>
+                {
+                    b.HasOne("neotonic.Models.Worker", "DecidedBy")
+                        .WithMany()
+                        .HasForeignKey("DecidedById")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("neotonic.Models.Worker", "IssuedBy")
+                        .WithMany()
+                        .HasForeignKey("IssuedById")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("neotonic.Models.Worker", "Worker")
+                        .WithMany()
+                        .HasForeignKey("WorkerId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("DecidedBy");
+
+                    b.Navigation("IssuedBy");
+
+                    b.Navigation("Worker");
+                });
+
+            modelBuilder.Entity("neotonic.Models.HR.EmploymentContract", b =>
+                {
+                    b.HasOne("neotonic.Models.HR.JobApplication", "JobApplication")
+                        .WithMany()
+                        .HasForeignKey("JobApplicationId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.Navigation("JobApplication");
+                });
+
+            modelBuilder.Entity("neotonic.Models.HR.JobApplicationLanguage", b =>
+                {
+                    b.HasOne("neotonic.Models.HR.JobApplication", "JobApplication")
+                        .WithMany("Languages")
+                        .HasForeignKey("JobApplicationId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("JobApplication");
+                });
+
+            modelBuilder.Entity("neotonic.Models.HR.LeaveRequest", b =>
+                {
+                    b.HasOne("neotonic.Models.Department", "Department")
+                        .WithMany()
+                        .HasForeignKey("DepartmentId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("neotonic.Models.Worker", "HrManager")
+                        .WithMany()
+                        .HasForeignKey("HrManagerId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("neotonic.Models.Worker", "Manager")
+                        .WithMany()
+                        .HasForeignKey("ManagerId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("neotonic.Models.Worker", "Worker")
+                        .WithMany()
+                        .HasForeignKey("WorkerId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Department");
+
+                    b.Navigation("HrManager");
+
+                    b.Navigation("Manager");
+
+                    b.Navigation("Worker");
+                });
+
+            modelBuilder.Entity("neotonic.Models.HR.ManpowerPlan", b =>
+                {
+                    b.HasOne("neotonic.Models.Worker", "ApprovedBy")
+                        .WithMany()
+                        .HasForeignKey("ApprovedById")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("neotonic.Models.Worker", "PreparedBy")
+                        .WithMany()
+                        .HasForeignKey("PreparedById")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("ApprovedBy");
+
+                    b.Navigation("PreparedBy");
+                });
+
+            modelBuilder.Entity("neotonic.Models.HR.ManpowerPlanLine", b =>
+                {
+                    b.HasOne("neotonic.Models.Department", "Department")
+                        .WithMany()
+                        .HasForeignKey("DepartmentId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("neotonic.Models.HR.ManpowerPlan", "ManpowerPlan")
+                        .WithMany("Lines")
+                        .HasForeignKey("ManpowerPlanId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Department");
+
+                    b.Navigation("ManpowerPlan");
+                });
+
+            modelBuilder.Entity("neotonic.Models.HR.ProbationContract", b =>
+                {
+                    b.HasOne("neotonic.Models.HR.JobApplication", "JobApplication")
+                        .WithMany()
+                        .HasForeignKey("JobApplicationId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.Navigation("JobApplication");
+                });
+
+            modelBuilder.Entity("neotonic.Models.HR.ResignationRequest", b =>
+                {
+                    b.HasOne("neotonic.Models.Department", "Department")
+                        .WithMany()
+                        .HasForeignKey("DepartmentId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("neotonic.Models.Worker", "GeneralManager")
+                        .WithMany()
+                        .HasForeignKey("GeneralManagerId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("neotonic.Models.Worker", "HrManager")
+                        .WithMany()
+                        .HasForeignKey("HrManagerId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("neotonic.Models.Worker", "Worker")
+                        .WithMany()
+                        .HasForeignKey("WorkerId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Department");
+
+                    b.Navigation("GeneralManager");
+
+                    b.Navigation("HrManager");
+
+                    b.Navigation("Worker");
                 });
 
             modelBuilder.Entity("neotonic.Models.Location", b =>
@@ -6645,9 +8011,34 @@ namespace neotonic.Migrations
                     b.Navigation("Steps");
                 });
 
+            modelBuilder.Entity("neotonic.Models.HR.AttendanceSheet", b =>
+                {
+                    b.Navigation("Entries");
+                });
+
+            modelBuilder.Entity("neotonic.Models.HR.EmployeeEvaluation", b =>
+                {
+                    b.Navigation("Scores");
+                });
+
             modelBuilder.Entity("neotonic.Models.HR.EmployeeFeedback", b =>
                 {
                     b.Navigation("Answers");
+                });
+
+            modelBuilder.Entity("neotonic.Models.HR.EmployeeFileChecklist", b =>
+                {
+                    b.Navigation("Items");
+                });
+
+            modelBuilder.Entity("neotonic.Models.HR.JobApplication", b =>
+                {
+                    b.Navigation("Languages");
+                });
+
+            modelBuilder.Entity("neotonic.Models.HR.ManpowerPlan", b =>
+                {
+                    b.Navigation("Lines");
                 });
 
             modelBuilder.Entity("neotonic.Models.Inventory", b =>

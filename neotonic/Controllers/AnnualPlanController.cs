@@ -18,11 +18,13 @@ namespace neotonic.Controllers
     {
         private readonly AppDbContext _context;
         private readonly IAuditLogService _auditLogService;
+        private readonly INotificationService _notifications;
 
-        public AnnualPlansController(AppDbContext context, IAuditLogService auditLogService)
+        public AnnualPlansController(AppDbContext context, IAuditLogService auditLogService, INotificationService notifications)
         {
             _context = context;
             _auditLogService = auditLogService;
+            _notifications = notifications;
         }
 
         [Authorize(Roles = "Admin, Manager")]
@@ -75,6 +77,15 @@ namespace neotonic.Controllers
             {
                 return Conflict(new { message = "An annual plan with this number already exists|خطة سنوية بهذا الرقم موجودة بالفعل" });
             }
+
+            // D8: FYI that an annual plan was created (no status workflow endpoint on AnnualPlan).
+            await _notifications.NotifyRolesAsync(
+                new[] { "Technical", "Manager" },
+                $"Annual plan {plan.Number} created|تم إنشاء الخطة السنوية {plan.Number}",
+                NotificationRelatedTypes.AnnualPlanCreated,
+                relatedId: plan.Id,
+                type: NotificationKinds.Info);
+            await _context.SaveChangesAsync();
 
             await _auditLogService.LogAsync(
                 User, "CreateAnnualPlan",

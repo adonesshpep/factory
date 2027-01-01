@@ -124,6 +124,11 @@ namespace neotonic.Models
         [Description("مادة|Material")] Material = 1,
         [Description("منتج|Product")] Product = 2
     }
+    public enum NotificationKinds
+    {
+        [Description("معلومة|Info")] Info = 1,
+        [Description("إجراء مطلوب|Action")] Action = 2
+    }
     public enum NotificationRelatedTypes
     {
         DeliverySample = 1,
@@ -135,13 +140,45 @@ namespace neotonic.Models
         ReleaseOrderDone = 11,
         ScrapOrderDone = 12,
         SupplierReturnOrderDone = 13,
+        CustomerReturnOrderDone = 14,
+        AcceptingOrderDone = 15,
+        QuarantineOrderDone = 16,
+        MemoOutDone = 17,
 
         RFQCreated = 20,
         ContractReviewCreated = 21,
-        PurchaseOrderCreated = 22,   // reserved
-        AnnualPlanCreated = 23,   // reserved
+        PurchaseOrderCreated = 22,
+        AnnualPlanCreated = 23,
        [Description("صيانة مجدولة|Maintenance scheduled")]
-        MaintenanceScheduled = 30
+        MaintenanceScheduled = 30,
+
+        // Production <-> Warehouse handoffs
+        ReleaseOrdersNeedLines = 40,
+        ManufacturingOrderReadyToStart = 41,
+        FillingOrderReadyToStart = 42,
+        ManufacturingStepReady = 43,
+        PreparingStepReady = 44,
+        ManufacturingOrderOutputInQuarantine = 45,
+        FillingOrderOutputInQuarantine = 46,
+
+        // Samples, Lab certificates & Put-away
+        SamplePendingCertificate = 50,
+        FillingCertificatePendingResult = 51,
+        ManufacturingCertificatePendingResult = 52,
+        FillingCertificateRejected = 53,
+        ManufacturingCertificateRejected = 54,
+
+        // Procurement & Approvals (Phase D)
+        PurchaseOrderReadyToCreate = 55,
+        RFQApprovalPending = 56,
+        CRApprovalPending = 57,
+        PurchaseOrderApproved = 58,
+        MemoInNeedsDetails = 59,
+
+        // Maintenance & Technical Work Orders (Phase E)
+        TechnicalWorkOrderCreated = 60,
+        TechnicalWorkOrderReceived = 61,
+        CleaningRequestCreated = 62
     }
     public enum PreparingSteps
     {
@@ -256,5 +293,7 @@ namespace neotonic.Models
         CleaningRequest = 19,
         SampleSupplier = 20,
         CustomerReturnOrder = 21,
+        SampleManufacturing = 22,   // ← new
+        SampleSedimentary = 23,
     }
 }

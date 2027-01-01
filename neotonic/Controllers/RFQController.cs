@@ -57,17 +57,24 @@ namespace neotonic.Controllers
                 _context.RFQs.Add(rfq);
                 await _context.SaveChangesAsync();
 
-                await _notifications.NotifyAsync(
-                    "Sales",
-                    $"RFQ {rfq.Number} created; create a contract review",
-                    NotificationRelatedTypes.RFQCreated,
-                    relatedId: rfq.Id);
+                // D1: Sales Action task to create a contract review (closes when an active CR exists).
+                await _notifications.NotifyRfqNeedsContractReviewAsync(rfq.Id);
                 await _context.SaveChangesAsync();
             }
             catch (DbUpdateException ex) when (ex.InnerException is SqlException sqlEx && sqlEx.Number is 2601 or 2627)
             {
                 return Conflict(new { message = "An RFQ with this number already exists|طلب عرض سعر بهذا الرقم موجود بالفعل" });
             }
+
+            // D7: If RFQ was created directly at an approval stage, notify the approver role(s).
+            await _notifications.NotifyApprovalStageAsync(
+                NotificationRelatedTypes.RFQApprovalPending,
+                rfq.Id,
+                rfq.Number,
+                (int)rfq.Status,
+                "RFQ",
+                "طلب عرض السعر");
+            await _context.SaveChangesAsync();
 
             await _auditLogService.LogAsync(
                 User, "CreateRFQ",
@@ -83,6 +90,8 @@ namespace neotonic.Controllers
         {
             var rfq = await _context.RFQs.FindAsync(id);
             if (rfq is null) return NotFound(new { message = "RFQ not found|طلب عرض السعر غير موجود" });
+
+            var oldStatus = rfq.Status;
 
             if (!string.IsNullOrWhiteSpace(dto.Number)) rfq.Number = dto.Number.Trim();
 
@@ -112,6 +121,19 @@ namespace neotonic.Controllers
             catch (DbUpdateException ex) when (ex.InnerException is SqlException sqlEx && sqlEx.Number is 2601 or 2627)
             {
                 return Conflict(new { message = "An RFQ with this number already exists|طلب عرض سعر بهذا الرقم موجود بالفعل" });
+            }
+
+            // D7: Status stage changed -> close prior open approval task and notify the new stage.
+            if (oldStatus != rfq.Status)
+            {
+                await _notifications.NotifyApprovalStageAsync(
+                    NotificationRelatedTypes.RFQApprovalPending,
+                    rfq.Id,
+                    rfq.Number,
+                    (int)rfq.Status,
+                    "RFQ",
+                    "طلب عرض السعر");
+                await _context.SaveChangesAsync();
             }
 
             await _auditLogService.LogAsync(
@@ -205,6 +227,11 @@ namespace neotonic.Controllers
             rfq.IsActive = dto.IsActive;
             await _context.SaveChangesAsync();
 
+            await _notifications.NotifyRfqNeedsContractReviewAsync(rfq.Id);
+            if (!dto.IsActive)
+                await _notifications.MarkRelatedDoneAsync(NotificationRelatedTypes.RFQApprovalPending, rfq.Id);
+            await _context.SaveChangesAsync();
+
             await _auditLogService.LogAsync(
                 User, dto.IsActive ? "ActivateRFQ" : "DeactivateRFQ",
                 $"{(dto.IsActive ? "Activated" : "Deactivated")} RFQ '{rfq.Number}' (Id: {rfq.Id})",
@@ -228,6 +255,9 @@ namespace neotonic.Controllers
                 var conflictPayload = await _context.GetDeleteConflictsAsync(rfq);
                 return Conflict(conflictPayload);
             }
+
+            await _notifications.MarkRelatedDoneAsync(NotificationRelatedTypes.RFQCreated, rfq.Id);
+            await _notifications.MarkRelatedDoneAsync(NotificationRelatedTypes.RFQApprovalPending, rfq.Id);
 
             await _auditLogService.LogAsync(
                 User, "DeleteRFQ",

@@ -564,6 +564,21 @@ public class AppDbContext : IdentityDbContext<AppUser>
     public DbSet<FillingCertificate> FillingCertificates { get; set; }
     public DbSet<FillingOrderPackagingMaterial> FillingOrderPackagingMaterials { get; set; }
     public DbSet<CustomerReturnOrder> CustomerReturnOrders { get; set; }
+    public DbSet<EmployeeEvaluation> EmployeeEvaluations { get; set; }
+    public DbSet<EmployeeEvaluationScore> EmployeeEvaluationScores { get; set; }
+    public DbSet<EmployeeWarning> EmployeeWarnings { get; set; }
+    public DbSet<AttendanceSheet> AttendanceSheets { get; set; }
+    public DbSet<AttendanceEntry> AttendanceEntries { get; set; }
+    public DbSet<ManpowerPlan> ManpowerPlans { get; set; }
+    public DbSet<ManpowerPlanLine> ManpowerPlanLines { get; set; }
+    public DbSet<LeaveRequest> LeaveRequests { get; set; }
+    public DbSet<ResignationRequest> ResignationRequests { get; set; }
+    public DbSet<JobApplication> JobApplications { get; set; }
+    public DbSet<JobApplicationLanguage> JobApplicationLanguages { get; set; }
+    public DbSet<ProbationContract> ProbationContracts { get; set; }
+    public DbSet<EmploymentContract> EmploymentContracts { get; set; }
+    public DbSet<EmployeeFileChecklist> EmployeeFileChecklists { get; set; }
+    public DbSet<EmployeeFileChecklistItem> EmployeeFileChecklistItems { get; set; }
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         base.OnModelCreating(modelBuilder);
@@ -945,7 +960,12 @@ public class AppDbContext : IdentityDbContext<AppUser>
             entity.HasOne(o => o.Product).WithMany()
                   .HasForeignKey(o => o.ProductId).OnDelete(DeleteBehavior.Restrict);
         });
-        modelBuilder.Entity<Notification>().ToTable("notifications");
+        modelBuilder.Entity<Notification>(entity =>
+        {
+            entity.ToTable("notifications");
+            entity.Property(n => n.Type).HasDefaultValue(NotificationKinds.Info);
+            entity.Property(n => n.IsDone).HasDefaultValue(false);
+        });
 
         modelBuilder.Entity<TransferOrderLine>(entity =>
         {
@@ -1212,6 +1232,60 @@ public class AppDbContext : IdentityDbContext<AppUser>
             entity.HasMany(f => f.Answers).WithOne(a => a.EmployeeFeedback)
                   .HasForeignKey(a => a.EmployeeFeedbackId).OnDelete(DeleteBehavior.Cascade);
         });
+        modelBuilder.Entity<ResignationRequest>(entity =>
+        {
+            entity.ToTable("resignation_requests", t =>
+                t.HasCheckConstraint("ck_resignation_requests_dates", "[effective_date] >= [request_date]"));
+
+            // one live resignation per employee (status 4 = Rejected)
+            entity.HasIndex(r => r.WorkerId)
+                  .IsUnique()
+                  .HasFilter("[is_active] = 1 AND [status] <> 4");
+
+            entity.HasOne(r => r.Worker).WithMany()
+                  .HasForeignKey(r => r.WorkerId).OnDelete(DeleteBehavior.Restrict);
+
+            entity.HasOne(r => r.Department).WithMany()
+                  .HasForeignKey(r => r.DepartmentId).OnDelete(DeleteBehavior.Restrict);
+
+            entity.HasOne(r => r.HrManager).WithMany()
+                  .HasForeignKey(r => r.HrManagerId).OnDelete(DeleteBehavior.Restrict);
+
+            entity.HasOne(r => r.GeneralManager).WithMany()
+                  .HasForeignKey(r => r.GeneralManagerId).OnDelete(DeleteBehavior.Restrict);
+        });
+        modelBuilder.Entity<ManpowerPlan>(entity =>
+        {
+            entity.ToTable("manpower_plans", t =>
+                t.HasCheckConstraint("ck_manpower_plans_year", "[year] BETWEEN 2000 AND 2100"));
+
+            // one active plan per year
+            entity.HasIndex(p => p.Year)
+                  .IsUnique()
+                  .HasFilter("[is_active] = 1");
+
+            entity.HasOne(p => p.PreparedBy).WithMany()
+                  .HasForeignKey(p => p.PreparedById).OnDelete(DeleteBehavior.Restrict);
+
+            entity.HasOne(p => p.ApprovedBy).WithMany()
+                  .HasForeignKey(p => p.ApprovedById).OnDelete(DeleteBehavior.Restrict);
+
+            // deleting a plan deletes its lines
+            entity.HasMany(p => p.Lines).WithOne(l => l.ManpowerPlan)
+                  .HasForeignKey(l => l.ManpowerPlanId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<ManpowerPlanLine>(entity =>
+        {
+            entity.ToTable("manpower_plan_lines", t =>
+            {
+                t.HasCheckConstraint("ck_manpower_plan_lines_existing", "[existing_count] >= 0");
+                t.HasCheckConstraint("ck_manpower_plan_lines_needed", "[needed_count] >= 0");
+            });
+
+            entity.HasOne(l => l.Department).WithMany()
+                  .HasForeignKey(l => l.DepartmentId).OnDelete(DeleteBehavior.Restrict);
+        });
 
         modelBuilder.Entity<EmployeeFeedbackAnswer>(entity =>
             entity.ToTable("employee_feedback_answers", t =>
@@ -1219,6 +1293,23 @@ public class AppDbContext : IdentityDbContext<AppUser>
                 t.HasCheckConstraint("ck_feedback_answers_question", "[question_number] BETWEEN 1 AND 10");
                 t.HasCheckConstraint("ck_feedback_answers_score", "[score] IN (2, 4, 6, 8, 10)");
             }));
+        modelBuilder.Entity<LeaveRequest>(entity =>
+        {
+            entity.ToTable("leave_requests", t =>
+                t.HasCheckConstraint("ck_leave_requests_dates", "[end_date] >= [start_date]"));
+
+            entity.HasOne(r => r.Worker).WithMany()
+                  .HasForeignKey(r => r.WorkerId).OnDelete(DeleteBehavior.Restrict);
+
+            entity.HasOne(r => r.Department).WithMany()
+                  .HasForeignKey(r => r.DepartmentId).OnDelete(DeleteBehavior.Restrict);
+
+            entity.HasOne(r => r.Manager).WithMany()
+                  .HasForeignKey(r => r.ManagerId).OnDelete(DeleteBehavior.Restrict);
+
+            entity.HasOne(r => r.HrManager).WithMany()
+                  .HasForeignKey(r => r.HrManagerId).OnDelete(DeleteBehavior.Restrict);
+        });
         modelBuilder.HasSequence<long>("technical_work_order_number_seq").StartsAt(1).IncrementsBy(1);
 
         modelBuilder.Entity<TechnicalWorkOrder>(entity =>
@@ -1472,6 +1563,125 @@ public class AppDbContext : IdentityDbContext<AppUser>
                   .HasFilter("[TransferOrderId] IS NOT NULL")
                   .HasDatabaseName("ix_customer_return_orders_transfer_order");
         });
+        modelBuilder.Entity<EmployeeEvaluation>(entity =>
+        {
+            entity.ToTable("employee_evaluations", t =>
+            {
+                t.HasCheckConstraint("ck_employee_evaluations_warnings", "[warnings_count] >= 0");
+                t.HasCheckConstraint("ck_employee_evaluations_rewards", "[rewards_count] >= 0");
+            });
+
+            entity.HasOne(e => e.Worker).WithMany()
+                  .HasForeignKey(e => e.WorkerId).OnDelete(DeleteBehavior.Restrict);
+
+            entity.HasOne(e => e.Evaluator).WithMany()
+                  .HasForeignKey(e => e.EvaluatorId).OnDelete(DeleteBehavior.Restrict);
+
+            entity.HasOne(e => e.Department).WithMany()
+                  .HasForeignKey(e => e.DepartmentId).OnDelete(DeleteBehavior.Restrict);
+
+            // deleting an evaluation deletes its scores
+            entity.HasMany(e => e.Scores).WithOne(s => s.EmployeeEvaluation)
+                  .HasForeignKey(s => s.EmployeeEvaluationId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<EmployeeEvaluationScore>(entity =>
+            entity.ToTable("employee_evaluation_scores", t =>
+            {
+                t.HasCheckConstraint("ck_evaluation_scores_criterion", "[criterion_number] BETWEEN 1 AND 10");
+                t.HasCheckConstraint("ck_evaluation_scores_score", "[score] BETWEEN 1 AND 10");
+            }));
+        modelBuilder.Entity<EmployeeWarning>(entity =>
+        {
+            entity.ToTable("employee_warnings", t =>
+                t.HasCheckConstraint("ck_employee_warnings_number", "[warning_number] >= 1"));
+
+            entity.HasOne(w => w.Worker).WithMany()
+                  .HasForeignKey(w => w.WorkerId).OnDelete(DeleteBehavior.Restrict);
+
+            entity.HasOne(w => w.IssuedBy).WithMany()
+                  .HasForeignKey(w => w.IssuedById).OnDelete(DeleteBehavior.Restrict);
+
+            entity.HasOne(w => w.DecidedBy).WithMany()
+                  .HasForeignKey(w => w.DecidedById).OnDelete(DeleteBehavior.Restrict);
+        });
+        modelBuilder.Entity<AttendanceSheet>(entity =>
+        {
+            entity.ToTable("attendance_sheets", t =>
+            {
+                t.HasCheckConstraint("ck_attendance_sheets_month", "[month] BETWEEN 1 AND 12");
+                t.HasCheckConstraint("ck_attendance_sheets_year", "[year] BETWEEN 2000 AND 2100");
+            });
+
+            // one active sheet per month
+            entity.HasIndex(s => new { s.Year, s.Month })
+                  .IsUnique()
+                  .HasFilter("[is_active] = 1");
+
+            entity.HasOne(s => s.PreparedBy).WithMany()
+                  .HasForeignKey(s => s.PreparedById).OnDelete(DeleteBehavior.Restrict);
+
+            entity.HasOne(s => s.ApprovedBy).WithMany()
+                  .HasForeignKey(s => s.ApprovedById).OnDelete(DeleteBehavior.Restrict);
+
+            // deleting a sheet deletes its entries
+            entity.HasMany(s => s.Entries).WithOne(e => e.AttendanceSheet)
+                  .HasForeignKey(e => e.AttendanceSheetId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<AttendanceEntry>(entity =>
+            entity.HasOne(e => e.Worker).WithMany()
+                  .HasForeignKey(e => e.WorkerId).OnDelete(DeleteBehavior.Restrict));
+        modelBuilder.Entity<JobApplication>(entity =>
+        {
+            entity.ToTable("job_applications", t =>
+            {
+                t.HasCheckConstraint("ck_job_applications_graduation_year",
+                    "[graduation_year] IS NULL OR [graduation_year] BETWEEN 1950 AND 2100");
+                t.HasCheckConstraint("ck_job_applications_family_members",
+                    "[family_members_count] IS NULL OR [family_members_count] >= 0");
+            });
+
+            // deleting an application deletes its languages
+            entity.HasMany(a => a.Languages).WithOne(l => l.JobApplication)
+                  .HasForeignKey(l => l.JobApplicationId).OnDelete(DeleteBehavior.Cascade);
+        });
+        modelBuilder.Entity<ProbationContract>(entity =>
+        {
+            entity.ToTable("probation_contracts", t =>
+                t.HasCheckConstraint("ck_probation_contracts_dates", "[end_date] >= [start_date]"));
+
+            // deleting the application keeps the contract
+            entity.HasOne(c => c.JobApplication).WithMany()
+                  .HasForeignKey(c => c.JobApplicationId).OnDelete(DeleteBehavior.SetNull);
+        });
+        modelBuilder.Entity<EmploymentContract>(entity =>
+        {
+            entity.ToTable("employment_contracts", t =>
+            {
+                t.HasCheckConstraint("ck_employment_contracts_dates", "[end_date] > [start_date]");
+                t.HasCheckConstraint("ck_employment_contracts_daily_hours", "[daily_working_hours] BETWEEN 1 AND 9");
+                t.HasCheckConstraint("ck_employment_contracts_weekly_hours", "[weekly_working_hours] BETWEEN 1 AND 48");
+            });
+
+            // deleting the application keeps the contract
+            entity.HasOne(c => c.JobApplication).WithMany()
+                  .HasForeignKey(c => c.JobApplicationId).OnDelete(DeleteBehavior.SetNull);
+        });
+        modelBuilder.Entity<EmployeeFileChecklist>(entity =>
+        {
+            entity.ToTable("employee_file_checklists", t =>
+                t.HasCheckConstraint("ck_file_checklists_deadline",
+                    "[completion_deadline] IS NULL OR [completion_deadline] >= [review_date]"));
+
+            // deleting a checklist deletes its items
+            entity.HasMany(c => c.Items).WithOne(i => i.EmployeeFileChecklist)
+                  .HasForeignKey(i => i.EmployeeFileChecklistId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<EmployeeFileChecklistItem>(entity =>
+            entity.ToTable("employee_file_checklist_items", t =>
+                t.HasCheckConstraint("ck_file_checklist_items_number", "[item_number] >= 1")));
     }
 
 }

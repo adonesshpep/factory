@@ -16,9 +16,9 @@ namespace neotonic.Helpers
      CancellationToken ct = default)
         {
             if (afterWeight < 0)
-                throw new InvalidOperationException("After weight cannot be negative");
+                throw new InvalidOperationException("After weight cannot be negative|لا يمكن أن يكون وزن ما بعد سالباً");
             if (afterWeight > box.Quantity)
-                throw new InvalidOperationException("After weight cannot exceed the current quantity");
+                throw new InvalidOperationException("After weight cannot exceed the current quantity|لا يمكن أن يتجاوز وزن ما بعد الكمية الحالية");
             if (afterWeight == box.Quantity)
                 return;
 

@@ -19,11 +19,13 @@ namespace neotonic.Controllers
     {
         private readonly AppDbContext _context;
         private readonly IAuditLogService _auditLogService;
+        private readonly INotificationService _notifications;
 
-        public CleaningRequestsController(AppDbContext context, IAuditLogService auditLogService, IConfiguration config)
+        public CleaningRequestsController(AppDbContext context, IAuditLogService auditLogService, IConfiguration config, INotificationService notifications)
         {
             _context = context;
             _auditLogService = auditLogService;
+            _notifications = notifications;
         }
 
         [Authorize(Roles = "Admin, Maintenance, Warehouse, Production")]
@@ -65,6 +67,64 @@ namespace neotonic.Controllers
             {
                 return Conflict(new { message = "A cleaning request with this number already exists|طلب تنظيف بهذا الرقم موجود بالفعل" });
             }
+
+            // E4 (FYI): CleaningRequest has no completion/status field to auto-close an Action task,
+            // so this is sent as Info (dismissed by reading). Recipients depend on CleaningType.
+            var (typeAr, typeEn) = request.CleaningType.GetBilingualNames();
+            string targetEn;
+            string targetAr;
+            switch (request.CleaningType)
+            {
+                case CleaningTypes.Department:
+                {
+                    var t = await _context.Departments.Where(d => d.Id == request.TargetDepartmentId).Select(d => new { d.NameEn, d.NameAr }).FirstOrDefaultAsync();
+                    targetEn = t?.NameEn ?? $"Department #{request.TargetDepartmentId}";
+                    targetAr = t?.NameAr ?? $"قسم #{request.TargetDepartmentId}";
+                    break;
+                }
+                case CleaningTypes.Scale:
+                {
+                    var t = await _context.Scales.Where(s => s.Id == request.ScaleId).Select(s => new { s.NameEn, s.NameAr }).FirstOrDefaultAsync();
+                    targetEn = t?.NameEn ?? $"Scale #{request.ScaleId}";
+                    targetAr = t?.NameAr ?? $"ميزان #{request.ScaleId}";
+                    break;
+                }
+                case CleaningTypes.Machine:
+                {
+                    var t = await _context.Machines.Where(m => m.Id == request.MachineId).Select(m => new { m.NameEn, m.NameAr }).FirstOrDefaultAsync();
+                    targetEn = t?.NameEn ?? $"Machine #{request.MachineId}";
+                    targetAr = t?.NameAr ?? $"آلة #{request.MachineId}";
+                    break;
+                }
+                case CleaningTypes.Clothe:
+                {
+                    var t = await _context.Clothes.Where(c => c.Id == request.ClotheId).Select(c => new { c.NameEn, c.NameAr }).FirstOrDefaultAsync();
+                    targetEn = t?.NameEn ?? $"Clothe #{request.ClotheId}";
+                    targetAr = t?.NameAr ?? $"ملابس #{request.ClotheId}";
+                    break;
+                }
+                default:
+                    targetEn = "target";
+                    targetAr = "الهدف";
+                    break;
+            }
+
+            string[] roles = request.CleaningType switch
+            {
+                CleaningTypes.Machine => new[] { "Maintenance", "Production" },
+                CleaningTypes.Department => new[] { "Production" },
+                CleaningTypes.Scale => new[] { "Maintenance" },
+                CleaningTypes.Clothe => new[] { "Maintenance" },
+                _ => new[] { "Maintenance" }
+            };
+
+            await _notifications.NotifyRolesAsync(
+                roles,
+                $"Cleaning request {request.Number} ({typeEn}) scheduled for {targetEn}|تم جدولة طلب التنظيف {request.Number} ({typeAr}) لـ {targetAr}",
+                NotificationRelatedTypes.CleaningRequestCreated,
+                relatedId: request.Id,
+                type: NotificationKinds.Info);
+            await _context.SaveChangesAsync();
 
             await _auditLogService.LogAsync(
                 User,

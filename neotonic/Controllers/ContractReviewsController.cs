@@ -62,11 +62,11 @@ namespace neotonic.Controllers
                 _context.ContractReviews.Add(review);
                 await _context.SaveChangesAsync();
 
-                await _notifications.NotifyAsync(
-                    "Accounting",
-                    $"Contract review {review.Number} created; create a purchase order",
-                    NotificationRelatedTypes.ContractReviewCreated,
-                    relatedId: review.Id);
+                // D1: An active CR now exists for the RFQ -> closes RFQ's RFQCreated Action task.
+                await _notifications.NotifyRfqNeedsContractReviewAsync(rfq.Id);
+
+                // D2 (Option B): Notify Lab + QA to take a supplier sample first (not Accounting).
+                await _notifications.NotifySupplierSampleNeededAsync(review.Id);
                 await _context.SaveChangesAsync();
             }
             catch (DbUpdateException ex) when (ex.InnerException is SqlException sqlEx && sqlEx.Number is 2601 or 2627)
@@ -90,6 +90,9 @@ namespace neotonic.Controllers
             var review = await _context.ContractReviews.FindAsync(id);
             if (review is null)
                 return NotFound(new { message = "Contract review not found|مراجعة العقد غير موجود" });
+
+            var oldStatus = review.Status;
+            var oldRfqId = review.RFQId;
 
             if (!string.IsNullOrWhiteSpace(dto.Number))
                 review.Number = dto.Number.Trim();
@@ -133,6 +136,28 @@ namespace neotonic.Controllers
             {
                 return Conflict(new { message = "A contract review with this number already exists|مراجعة عقد بهذا الرقم موجودة بالفعل" });
             }
+
+            // D7: Status stage changed -> close prior open approval task and notify the new stage.
+            if (oldStatus != review.Status)
+            {
+                await _notifications.NotifyApprovalStageAsync(
+                    NotificationRelatedTypes.CRApprovalPending,
+                    review.Id,
+                    review.Number,
+                    (int)review.Status,
+                    "Contract review",
+                    "مراجعة العقد");
+            }
+
+            if (oldRfqId != review.RFQId)
+            {
+                await _notifications.NotifyRfqNeedsContractReviewAsync(oldRfqId);
+                await _notifications.NotifyRfqNeedsContractReviewAsync(review.RFQId);
+                await _notifications.NotifyPurchaseOrderReadyAsync(review.Id);
+            }
+
+            if (oldStatus != review.Status || oldRfqId != review.RFQId)
+                await _context.SaveChangesAsync();
 
             await _auditLogService.LogAsync(
                 User,
@@ -191,6 +216,12 @@ namespace neotonic.Controllers
             review.IsActive = dto.IsActive;
             await _context.SaveChangesAsync();
 
+            await _notifications.NotifySupplierSampleNeededAsync(review.Id);
+            await _notifications.NotifyPurchaseOrderReadyAsync(review.Id);
+            if (!dto.IsActive)
+                await _notifications.MarkRelatedDoneAsync(NotificationRelatedTypes.CRApprovalPending, review.Id);
+            await _context.SaveChangesAsync();
+
             await _auditLogService.LogAsync(
                 User,
                 dto.IsActive ? "ActivateContractReview" : "DeactivateContractReview",
@@ -216,6 +247,12 @@ namespace neotonic.Controllers
                 var conflictPayload = await _context.GetDeleteConflictsAsync(review);
                 return Conflict(conflictPayload);
             }
+
+            await _notifications.MarkRelatedDoneAsync(NotificationRelatedTypes.ContractReviewCreated, review.Id);
+            await _notifications.MarkRelatedDoneAsync(NotificationRelatedTypes.PurchaseOrderReadyToCreate, review.Id);
+            await _notifications.MarkRelatedDoneAsync(NotificationRelatedTypes.CRApprovalPending, review.Id);
+            await _notifications.NotifyRfqNeedsContractReviewAsync(review.RFQId);
+            await _context.SaveChangesAsync();
 
             await _auditLogService.LogAsync(
                 User,

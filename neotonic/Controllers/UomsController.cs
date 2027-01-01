@@ -16,11 +16,13 @@ namespace neotonic.Controllers
     {
         private readonly AppDbContext _context;
         private readonly IAuditLogService _auditLogService;
+        private readonly INotificationService _notifications;
 
-        public UomsController(AppDbContext context, IAuditLogService auditLogService)
+        public UomsController(AppDbContext context, IAuditLogService auditLogService, INotificationService notifications)
         {
             _context = context;
             _auditLogService = auditLogService;
+            _notifications = notifications;
         }
 
         // ---------------------------------------------------------------
@@ -326,6 +328,7 @@ namespace neotonic.Controllers
                 });
 
                 box.ShelfId = shelf.Id;
+                await _notifications.MarkRelatedDoneAsync(NotificationRelatedTypes.BoxNeedsPutAway, box.Id);
                 await _context.SaveChangesAsync();
                 await tx.CommitAsync();
             }

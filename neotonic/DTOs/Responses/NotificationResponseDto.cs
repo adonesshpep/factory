@@ -13,5 +13,8 @@ namespace neotonic.DTOs.Responses
         public DateTime CreatedAt { get; set; }
         public bool IsRead { get; set; }
         public DateTime? ReadAt { get; set; }
+        public NotificationKinds Type { get; set; }
+        public bool IsDone { get; set; }
+        public DateTime? DoneAt { get; set; }
     }
 }

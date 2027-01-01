@@ -20,12 +20,14 @@ namespace neotonic.Controllers
         private readonly AppDbContext _context;
         private readonly IAuditLogService _audit;
         private readonly ITransferOrderService _transfer;
+        private readonly INotificationService _notifications;
 
-        public MemoOutsController(AppDbContext context, IAuditLogService audit, ITransferOrderService transfer)
+        public MemoOutsController(AppDbContext context, IAuditLogService audit, ITransferOrderService transfer, INotificationService notifications)
         {
             _context = context;
             _audit = audit;
             _transfer = transfer;
+            _notifications = notifications;
         }
 
         private string CurrentUserId() =>
@@ -167,6 +169,12 @@ namespace neotonic.Controllers
             {
                 await _transfer.MarkDoneAsync(order.TransferOrderId.Value);
                 order.Status = MemoOutStatuses.Done;
+                await _notifications.NotifyRolesAsync(
+                    new[] { "Warehouse", "Warehouse Keeper" },
+                    $"Memo out {order.Number} is Done; execute it to issue the boxes|مذكرة الإخراج {order.Number} مكتملة؛ قم بتنفيذها لصرف الصناديق",
+                    NotificationRelatedTypes.MemoOutDone,
+                    relatedId: order.Id,
+                    type: NotificationKinds.Action);
                 await _context.SaveChangesAsync();
                 await tx.CommitAsync();
 
@@ -217,6 +225,7 @@ namespace neotonic.Controllers
             {
                 await _transfer.FinishAsync(order.TransferOrderId.Value, scanned);
                 order.Status = MemoOutStatuses.Executed;
+                await _notifications.MarkRelatedDoneAsync(NotificationRelatedTypes.MemoOutDone, order.Id);
                 await _context.SaveChangesAsync();
                 await tx.CommitAsync();
 
@@ -400,6 +409,7 @@ namespace neotonic.Controllers
                     _context.TransferOrders.Remove(order.TransferOrder);
 
                 await _context.SaveChangesAsync();
+                await _notifications.MarkRelatedDoneAsync(NotificationRelatedTypes.MemoOutDone, id);
                 await tx.CommitAsync();
 
                 await _audit.LogAsync(User, "DeleteMemoOutOrder",

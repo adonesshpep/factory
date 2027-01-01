@@ -21,11 +21,13 @@ namespace neotonic.Controllers
 
         private readonly AppDbContext _context;
         private readonly IAuditLogService _auditLogService;
+        private readonly INotificationService _notifications;
 
-        public PurchaseOrdersController(AppDbContext context, IAuditLogService auditLogService)
+        public PurchaseOrdersController(AppDbContext context, IAuditLogService auditLogService, INotificationService notifications)
         {
             _context = context;
             _auditLogService = auditLogService;
+            _notifications = notifications;
         }
 
         [Authorize(Roles = "Admin, Manager, Sales")]
@@ -99,6 +101,20 @@ namespace neotonic.Controllers
                 return Conflict(new { message = "A purchase order with this number already exists|أمر شراء بهذا الرقم موجود بالفعل" });
             }
 
+            // D4: New PO is Pending -> Admin + Manager Action task to review/approve (no Accounting).
+            await _notifications.NotifyRolesAsync(
+                new[] { "Admin", "Manager" },
+                $"Purchase order {order.Number} created (Pending); review and approve it|تم إنشاء أمر الشراء {order.Number} (معلق)؛ يرجى مراجعته واعتماده",
+                NotificationRelatedTypes.PurchaseOrderCreated,
+                relatedId: order.Id,
+                type: NotificationKinds.Action);
+
+            // D3: Creating a PO completes the 'purchase order can now be created' task for this CR.
+            await _notifications.MarkRelatedDoneAsync(
+                NotificationRelatedTypes.PurchaseOrderReadyToCreate, order.ContractReviewId);
+
+            await _context.SaveChangesAsync();
+
             await _auditLogService.LogAsync(
                 User,
                 "CreatePurchaseOrder",
@@ -115,6 +131,7 @@ namespace neotonic.Controllers
             if (order is null) return NotFound(new { message = "Purchase order not found|أمر الشراء غير موجود" });
 
             var oldStatus = order.Status;
+            var oldContractReviewId = order.ContractReviewId;
 
             if (!string.IsNullOrWhiteSpace(dto.Number)) order.Number = dto.Number.Trim();
             if (dto.CreationDate.HasValue) order.CreationDate = dto.CreationDate.Value;
@@ -194,6 +211,38 @@ namespace neotonic.Controllers
                 return Conflict(new { message = "A purchase order with this number already exists|أمر شراء بهذا الرقم موجود بالفعل" });
             }
 
+            // D4: Pending approval task closes once PO leaves Pending (Approved or Cancelled).
+            if (order.Status != POStatus.Pending)
+                await _notifications.MarkRelatedDoneAsync(NotificationRelatedTypes.PurchaseOrderCreated, order.Id);
+
+            // D5: FYI to warehouse on transition to Approved (delivery expected).
+            if (oldStatus != order.Status && order.Status == POStatus.Approved)
+            {
+                var supplierNames = await _context.Suppliers
+                    .Where(s => s.Id == review.SupplierId)
+                    .Select(s => new { s.NameEn, s.NameAr })
+                    .FirstOrDefaultAsync();
+                var supplierNameEn = supplierNames != null ? supplierNames.NameEn : string.Empty;
+                var supplierNameAr = supplierNames != null ? supplierNames.NameAr : string.Empty;
+
+                await _notifications.NotifyRolesAsync(
+                    new[] { "Warehouse", "Warehouse Keeper" },
+                    $"Purchase order {order.Number} approved — incoming delivery expected from {supplierNameEn}|تم اعتماد أمر الشراء {order.Number} — من المتوقع وصول شحنة قادمة من {supplierNameAr}",
+                    NotificationRelatedTypes.PurchaseOrderApproved,
+                    relatedId: order.Id,
+                    type: NotificationKinds.Info);
+            }
+
+            // D3: Keep 'PO ready to create' in sync when PO status (e.g. Cancelled) or CR changes.
+            if (oldStatus != order.Status || oldContractReviewId != order.ContractReviewId)
+            {
+                await _notifications.NotifyPurchaseOrderReadyAsync(order.ContractReviewId);
+                if (oldContractReviewId != order.ContractReviewId)
+                    await _notifications.NotifyPurchaseOrderReadyAsync(oldContractReviewId);
+            }
+
+            await _context.SaveChangesAsync();
+
             var statusNote = oldStatus != order.Status
                 ? $", Status changed from {oldStatus} to {order.Status}"
                 : string.Empty;
@@ -252,6 +301,11 @@ namespace neotonic.Controllers
             order.IsActive = dto.IsActive;
             await _context.SaveChangesAsync();
 
+            if (!dto.IsActive)
+                await _notifications.MarkRelatedDoneAsync(NotificationRelatedTypes.PurchaseOrderCreated, order.Id);
+            await _notifications.NotifyPurchaseOrderReadyAsync(order.ContractReviewId);
+            await _context.SaveChangesAsync();
+
             await _auditLogService.LogAsync(
                 User,
                 dto.IsActive ? "ActivatePurchaseOrder" : "DeactivatePurchaseOrder",
@@ -276,6 +330,10 @@ namespace neotonic.Controllers
                 var conflictPayload = await _context.GetDeleteConflictsAsync(order);
                 return Conflict(conflictPayload);
             }
+
+            await _notifications.MarkRelatedDoneAsync(NotificationRelatedTypes.PurchaseOrderCreated, order.Id);
+            await _notifications.NotifyPurchaseOrderReadyAsync(order.ContractReviewId);
+            await _context.SaveChangesAsync();
 
             await _auditLogService.LogAsync(
                 User,

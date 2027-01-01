@@ -186,11 +186,12 @@ namespace neotonic.Controllers
             try { await _transfer.MarkDoneAsync(order.TransferOrderId.Value); }
             catch (InvalidOperationException ex) { return BadRequest(new { message = ex.Message }); }
 
-            await _notifications.NotifyAsync(
-                "Warehouse",
-                $"Preparing order {order.Number} is Done; execute it",
+            await _notifications.NotifyRolesAsync(
+                new[] { "Warehouse", "Warehouse Keeper" },
+                $"Preparing order {order.Number} is Done; finish it to move the boxes|أمر التجهيز {order.Number} مكتمل؛ قم بإنهائه لنقل الصناديق",
                 NotificationRelatedTypes.PreparingOrderDone,
-                relatedId: order.Id);
+                relatedId: order.Id,
+                type: NotificationKinds.Action);
             await _context.SaveChangesAsync();
 
             await _audit.LogAsync(User, "MarkPreparingOrderDone",
@@ -209,6 +210,8 @@ namespace neotonic.Controllers
 
             try { await _transfer.CancelAsync(order.TransferOrderId.Value); }
             catch (InvalidOperationException ex) { return BadRequest(new { message = ex.Message }); }
+
+            await _notifications.MarkRelatedDoneAsync(NotificationRelatedTypes.PreparingOrderDone, order.Id);
 
             await _audit.LogAsync(User, "CancelPreparingOrder",
                 $"Cancelled preparing order '{order.Number}' (Id: {order.Id})",
@@ -253,6 +256,22 @@ namespace neotonic.Controllers
                 await _transfer.FinishAsync(transfer.Id, scanned);
             }
             catch (InvalidOperationException ex) { return BadRequest(new { message = ex.Message }); }
+
+            await _notifications.MarkRelatedDoneAsync(NotificationRelatedTypes.PreparingOrderDone, order.Id);
+
+            var destLoc = await _context.Locations
+                .Where(l => l.Id == transfer.ToLocationId)
+                .Select(l => new { l.NameEn, l.NameAr })
+                .FirstOrDefaultAsync();
+            await _notifications.NotifyRolesAsync(
+                new[] { "Production" },
+                destLoc is not null
+                    ? $"Preparing order {order.Number} is at {destLoc.NameEn} — ready to process|أمر التجهيز {order.Number} موجود في {destLoc.NameAr} — جاهز للمعالجة"
+                    : $"Preparing order {order.Number} transfer finished — ready to process|أمر التجهيز {order.Number} تم تحويله — جاهز للمعالجة",
+                NotificationRelatedTypes.PreparingStepReady,
+                relatedId: order.Id,
+                type: NotificationKinds.Info);
+            await _context.SaveChangesAsync();
 
             await _audit.LogAsync(User, "FinishPreparingOrder",
                 $"Finished preparing order '{order.Number}' (Id: {order.Id}, moved {scanned.Count} box(es))",
@@ -421,6 +440,8 @@ namespace neotonic.Controllers
                 return Conflict(conflictPayload);
             }
 
+            await _notifications.MarkRelatedDoneAsync(NotificationRelatedTypes.PreparingOrderDone, order.Id);
+
             await _audit.LogAsync(User, "DeletePreparingOrder",
                 $"Deleted preparing order '{order.Number}' (Id: {order.Id})",
                 HttpContext.Connection.RemoteIpAddress?.ToString());
@@ -460,7 +481,7 @@ namespace neotonic.Controllers
     await AdvanceBoxCoreAsync(orderId, LocationIds.VirtualWashing, dto.UomId, dto.BeforeWeight, dto.AfterWeight, dto.LossPercentage, "Washing", async (order, box, move, userId) =>
     {
         if (!await _context.Workers.AnyAsync(w => w.Id == dto.WorkerId))
-            throw new InvalidOperationException("Worker does not exist");
+            throw new InvalidOperationException("Worker does not exist|العامل غير موجود");
 
         _context.WashingReports.Add(new WashingReport
         {
@@ -484,7 +505,7 @@ namespace neotonic.Controllers
             await AdvanceBoxCoreAsync(orderId, LocationIds.VirtualPurification, dto.UomId, dto.BeforeWeight, dto.AfterWeight, dto.LossPercentage, "Purification", async (order, box, move, userId) =>
             {
                 if (!await _context.Workers.AnyAsync(w => w.Id == dto.WorkerId))
-                    throw new InvalidOperationException("Worker does not exist");
+                    throw new InvalidOperationException("Worker does not exist|العامل غير موجود");
 
                 _context.PurificationReports.Add(new PurificationReport
                 {
@@ -510,15 +531,15 @@ namespace neotonic.Controllers
                     .Include(p => p.StepType)
                     .FirstOrDefaultAsync(p => p.Id == dto.ProtocolId!.Value);
                 if (protocol is null || !protocol.IsActive)
-                    throw new InvalidOperationException("Protocol does not exist or is inactive");
+                    throw new InvalidOperationException("Protocol does not exist or is inactive|البروتوكول غير موجود أو غير نشط");
                 if (!DryingStepType.Matches(protocol.StepType))
-                    throw new InvalidOperationException("Protocol is not a drying protocol");
+                    throw new InvalidOperationException("Protocol is not a drying protocol|البروتوكول ليس بروتوكول تجفيف");
 
                 var sample = await _context.Samples.FirstOrDefaultAsync(s => s.Id == dto.SampleId);
-                if (sample is null) throw new InvalidOperationException("Sample does not exist");
-                if (sample.SampleType != SampleTypes.Preparing) throw new InvalidOperationException("Sample is not a preparing sample");
-                if (sample.UomId != box.Id) throw new InvalidOperationException("Sample does not belong to this box");
-                if (!await _context.Workers.AnyAsync(w => w.Id == dto.WorkerId)) throw new InvalidOperationException("Worker does not exist");
+                if (sample is null) throw new InvalidOperationException("Sample does not exist|العينة غير موجود");
+                if (sample.SampleType != SampleTypes.Preparing) throw new InvalidOperationException("Sample is not a preparing sample|العينة ليست عينة تجهيز");
+                if (sample.UomId != box.Id) throw new InvalidOperationException("Sample does not belong to this box|العينة لا تنتمي إلى هذا الصندوق");
+                if (!await _context.Workers.AnyAsync(w => w.Id == dto.WorkerId)) throw new InvalidOperationException("Worker does not exist|العامل غير موجود");
 
                 _context.DryingReports.Add(new DryingReport
                 {
@@ -548,15 +569,15 @@ namespace neotonic.Controllers
                    .Include(p => p.StepType)
                    .FirstOrDefaultAsync(p => p.Id == dto.ProtocolId!.Value);
                if (protocol is null || !protocol.IsActive)
-                   throw new InvalidOperationException("Protocol does not exist or is inactive");
+                   throw new InvalidOperationException("Protocol does not exist or is inactive|البروتوكول غير موجود أو غير نشط");
                if (!SterilizationStepType.Matches(protocol.StepType))
-                   throw new InvalidOperationException("Protocol is not a sterilization protocol");
+                   throw new InvalidOperationException("Protocol is not a sterilization protocol|البروتوكول ليس بروتوكول تعقيم");
 
                var sample = await _context.Samples.FirstOrDefaultAsync(s => s.Id == dto.SampleId);
-               if (sample is null) throw new InvalidOperationException("Sample does not exist");
-               if (sample.SampleType != SampleTypes.Preparing) throw new InvalidOperationException("Sample is not a preparing sample");
-               if (sample.UomId != box.Id) throw new InvalidOperationException("Sample does not belong to this box");
-               if (!await _context.Workers.AnyAsync(w => w.Id == dto.WorkerId)) throw new InvalidOperationException("Worker does not exist");
+               if (sample is null) throw new InvalidOperationException("Sample does not exist|العينة غير موجود");
+               if (sample.SampleType != SampleTypes.Preparing) throw new InvalidOperationException("Sample is not a preparing sample|العينة ليست عينة تجهيز");
+               if (sample.UomId != box.Id) throw new InvalidOperationException("Sample does not belong to this box|العينة لا تنتمي إلى هذا الصندوق");
+               if (!await _context.Workers.AnyAsync(w => w.Id == dto.WorkerId)) throw new InvalidOperationException("Worker does not exist|العامل غير موجود");
 
                _context.SterilizationReports.Add(new SterilizationReport
                {
@@ -720,12 +741,20 @@ namespace neotonic.Controllers
 
             int nextLocationId;
             bool isLastStep;
+            string? nextStepNameEn = null;
+            string? nextStepNameAr = null;
             try
             {
                 var idx = PreparingStepResolver.GetCurrentStepIndex(protocolLocations, expectedCurrentLocationId);
                 if (idx < 0) return BadRequest(new { message = "Current step is not part of this protocol|الخطوة الحالية ليست جزءاً من هذا البروتوكول" });
                 isLastStep = idx == protocolLocations.Count - 1;
                 nextLocationId = await _context.GetNextDestinationAsync(protocolLocations, expectedCurrentLocationId);
+                if (!isLastStep)
+                {
+                    var nextLoc = protocolLocations.FirstOrDefault(l => l.Id == nextLocationId);
+                    nextStepNameEn = nextLoc?.NameEn;
+                    nextStepNameAr = nextLoc?.NameAr;
+                }
             }
             catch (InvalidOperationException ex)
             {
@@ -767,6 +796,18 @@ namespace neotonic.Controllers
 
                 await TryCompleteOrderAsync(order);
                 await _context.SaveChangesAsync();
+
+                if (!isLastStep && nextStepNameEn is not null)
+                {
+                    await _notifications.NotifyRolesAsync(
+                        new[] { "Production" },
+                        $"Preparing order {order.Number}: box {box.Barcode} moved to {nextStepNameEn} — ready to process|أمر التجهيز {order.Number}: الصندوق {box.Barcode} انتقل إلى {nextStepNameAr ?? nextStepNameEn} — جاهز للمعالجة",
+                        NotificationRelatedTypes.PreparingStepReady,
+                        relatedId: order.Id,
+                        type: NotificationKinds.Info);
+                    await _context.SaveChangesAsync();
+                }
+
                 await tx.CommitAsync();
 
                 await _audit.LogAsync(User, $"Complete{stepNameEn}Step",
@@ -775,11 +816,12 @@ namespace neotonic.Controllers
 
                 if (isLastStep)
                 {
-                    await _notifications.NotifyAsync(
-                        "Warehouse",
-                        $"Box {box.Barcode} moved to I2 Accepted; put it away",
+                    await _notifications.NotifyRolesAsync(
+                        new[] { "Warehouse", "Warehouse Keeper" },
+                        $"Box {box.Barcode} moved to I2 Accepted; put it away|تم نقل الصندوق {box.Barcode} إلى مقبول I2؛ قم بوضعه على الرف",
                         NotificationRelatedTypes.BoxNeedsPutAway,
-                        relatedId: box.Id);
+                        relatedId: box.Id,
+                        type: NotificationKinds.Action);
                     await _context.SaveChangesAsync();
                 }
 

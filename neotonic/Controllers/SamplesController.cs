@@ -82,14 +82,13 @@ namespace neotonic.Controllers
                 _context.Samples.Add(sample);
                 await _context.SaveChangesAsync();
 
-                if (type == SampleTypes.Delivery)
-                {
-                    await _notifications.NotifyAsync(
-                        "Lab",
-                        $"Sample {sample.Number} is ready; create a certificate",
-                        NotificationRelatedTypes.DeliverySample,
-                        relatedId: sample.Id);
-                }
+                // C1/C2/C3 (+ Preparing samples): Lab Action task to create the right certificate.
+                await _notifications.NotifySampleNeedsCertificateAsync(sample.Id);
+
+                // D2: Creating a supplier sample completes the CR's 'take a supplier sample' Action.
+                if (sample.SampleType == SampleTypes.Supplier && sample.ContractReviewId.HasValue)
+                    await _notifications.MarkRelatedDoneAsync(
+                        NotificationRelatedTypes.ContractReviewCreated, sample.ContractReviewId.Value);
 
                 await _context.SaveChangesAsync();
                 await tx.CommitAsync();
@@ -208,6 +207,11 @@ namespace neotonic.Controllers
             sample.IsActive = dto.IsActive;
             await _context.SaveChangesAsync();
 
+            await _notifications.NotifySampleNeedsCertificateAsync(sample.Id);
+            if (sample.ContractReviewId.HasValue)
+                await _notifications.NotifySupplierSampleNeededAsync(sample.ContractReviewId.Value);
+            await _context.SaveChangesAsync();
+
             await _auditLogService.LogAsync(
                 User,
                 dto.IsActive ? "ActivateSample" : "DeactivateSample",
@@ -235,6 +239,18 @@ namespace neotonic.Controllers
             {
                 var conflictPayload = await _context.GetDeleteConflictsAsync(sample);
                 return Conflict(conflictPayload);
+            }
+
+            await _notifications.MarkRelatedDoneAsync(
+                NotificationRelatedTypes.DeliverySample, sample.Id);
+            await _notifications.MarkRelatedDoneAsync(
+                NotificationRelatedTypes.SamplePendingCertificate, sample.Id);
+
+            // D2: If this was the CR's supplier sample, Lab + QA need to take one again.
+            if (sample.SampleType == SampleTypes.Supplier && sample.ContractReviewId.HasValue)
+            {
+                await _notifications.NotifySupplierSampleNeededAsync(sample.ContractReviewId.Value);
+                await _context.SaveChangesAsync();
             }
 
             await _auditLogService.LogAsync(

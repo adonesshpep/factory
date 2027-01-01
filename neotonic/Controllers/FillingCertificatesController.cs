@@ -66,6 +66,19 @@ namespace neotonic.Controllers
             catch (DbUpdateException ex) when (ex.InnerException is SqlException sqlEx && sqlEx.Number is 2601 or 2627)
             { return Conflict(new { message = "A filling certificate with this number already exists|شهادة تعبئة بهذا الرقم موجودة بالفعل" }); }
 
+            await _notifications.CloseSampleCertificateTasksAsync(sample.Id);
+            await _notifications.NotifyAsync(
+                "Admin",
+                $"Filling certificate {cert.Number} is pending a result|شهادة التعبئة {cert.Number} بانتظار تحديد النتيجة",
+                NotificationRelatedTypes.FillingCertificatePendingResult,
+                relatedId: cert.Id,
+                type: NotificationKinds.Action);
+
+            // D3: PO creation unblocks once an active filling certificate exists for the CR.
+            if (sample.ContractReviewId.HasValue)
+                await _notifications.NotifyPurchaseOrderReadyAsync(sample.ContractReviewId.Value);
+            await _context.SaveChangesAsync();
+
             await _audit.LogAsync(User, "CreateFillingCertificate",
                 $"Created filling certificate '{cert.Number}' for sample {sample.Number} (Id: {cert.Id})",
                 HttpContext.Connection.RemoteIpAddress?.ToString());
@@ -191,21 +204,43 @@ namespace neotonic.Controllers
 
                     if (boxMoved)
                     {
-                        await _notifications.NotifyAsync(
-                            "Warehouse",
-                            $"Box {box.Barcode} moved to {(match ? "Filling Accepted" : "Filling Rejected")}; put it away",
+                        await _notifications.NotifyRolesAsync(
+                            new[] { "Warehouse", "Warehouse Keeper" },
+                            $"Box {box.Barcode} moved to {targetLocation.NameEn}; put it away|تم نقل الصندوق {box.Barcode} إلى {targetLocation.NameAr}؛ قم بوضعه على الرف",
                             NotificationRelatedTypes.BoxNeedsPutAway,
-                            relatedId: box.Id);
+                            relatedId: box.Id,
+                            type: NotificationKinds.Action);
                     }
                 }
 
+                await _notifications.MarkRelatedDoneAsync(
+                    NotificationRelatedTypes.FillingCertificatePendingResult, cert.Id);
+
                 if (!match)
                 {
-                    await _notifications.NotifyAsync(
-                        "Admin",
-                        $"Filling certificate {cert.Number} rejected; decide on the box",
-                        NotificationRelatedTypes.CertificateRejected,
-                        relatedId: cert.Id);
+                    if (sample.UomId.HasValue)
+                    {
+                        await _notifications.NotifyRolesAsync(
+                            new[] { "Admin", "QA", "Quality Manager" },
+                            $"Filling certificate {cert.Number} rejected; decide on the box (return / scrap / quarantine)|شهادة التعبئة {cert.Number} مرفوضة؛ حدد الإجراء على الصندوق (إرجاع / إتلاف / حجر)",
+                            NotificationRelatedTypes.FillingCertificateRejected,
+                            relatedId: cert.Id,
+                            type: NotificationKinds.Action);
+                    }
+                    else
+                    {
+                        await _notifications.NotifyRolesAsync(
+                            new[] { "Admin", "QA", "Quality Manager" },
+                            $"Filling certificate {cert.Number} for supplier sample rejected; follow up with supplier|شهادة التعبئة {cert.Number} لعينة المورد مرفوضة؛ تابع مع المورد",
+                            NotificationRelatedTypes.FillingCertificateRejected,
+                            relatedId: cert.Id,
+                            type: NotificationKinds.Info);
+                    }
+                }
+                else
+                {
+                    await _notifications.MarkRelatedDoneAsync(
+                        NotificationRelatedTypes.FillingCertificateRejected, cert.Id);
                 }
 
                 cert.MatchSpecifications = match;
@@ -266,6 +301,16 @@ namespace neotonic.Controllers
             cert.IsActive = dto.IsActive;
             await _context.SaveChangesAsync();
 
+            var crId = await _context.Samples
+                .Where(s => s.Id == cert.SampleId)
+                .Select(s => s.ContractReviewId)
+                .FirstOrDefaultAsync();
+            if (crId.HasValue)
+                await _notifications.NotifyPurchaseOrderReadyAsync(crId.Value);
+            if (!dto.IsActive)
+                await _notifications.MarkRelatedDoneAsync(NotificationRelatedTypes.FillingCertificatePendingResult, cert.Id);
+            await _context.SaveChangesAsync();
+
             await _audit.LogAsync(User, dto.IsActive ? "ActivateFillingCertificate" : "DeactivateFillingCertificate",
                 $"{(dto.IsActive ? "Activated" : "Deactivated")} filling certificate '{cert.Number}' (Id: {cert.Id})",
                 HttpContext.Connection.RemoteIpAddress?.ToString());
@@ -283,6 +328,19 @@ namespace neotonic.Controllers
             _context.FillingCertificates.Remove(cert);
             try { await _context.SaveChangesAsync(); }
             catch (DbUpdateException) { return Conflict(await _context.GetDeleteConflictsAsync(cert)); }
+
+            await _notifications.MarkRelatedDoneAsync(
+                NotificationRelatedTypes.FillingCertificatePendingResult, cert.Id);
+            await _notifications.MarkRelatedDoneAsync(
+                NotificationRelatedTypes.FillingCertificateRejected, cert.Id);
+            await _notifications.NotifySampleNeedsCertificateAsync(cert.SampleId);
+            var crId = await _context.Samples
+                .Where(s => s.Id == cert.SampleId)
+                .Select(s => s.ContractReviewId)
+                .FirstOrDefaultAsync();
+            if (crId.HasValue)
+                await _notifications.NotifyPurchaseOrderReadyAsync(crId.Value);
+            await _context.SaveChangesAsync();
 
             await _audit.LogAsync(User, "DeleteFillingCertificate",
                 $"Deleted filling certificate '{cert.Number}' (Id: {cert.Id})",

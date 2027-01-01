@@ -16,11 +16,13 @@ namespace neotonic.Controllers
     {
         private readonly AppDbContext _context;
         private readonly IAuditLogService _auditLogService;
+        private readonly INotificationService _notifications;
 
-        public MemoRWInController(AppDbContext context, IAuditLogService auditLogService)
+        public MemoRWInController(AppDbContext context, IAuditLogService auditLogService, INotificationService notifications)
         {
             _context = context;
             _auditLogService = auditLogService;
+            _notifications = notifications;
         }
 
         // ============================================================
@@ -52,6 +54,15 @@ namespace neotonic.Controllers
             {
                 return Conflict(new { message = "A memo with this number already exists|مذكرة بهذا الرقم موجودة بالفعل" });
             }
+
+            // D6: Warehouse + Warehouse Keeper Action task to add received boxes to this memo.
+            await _notifications.NotifyRolesAsync(
+                new[] { "Warehouse", "Warehouse Keeper" },
+                $"Goods receipt memo {memo.Number} created for PO {po.Number}; add received boxes|تم إنشاء مذكرة استلام البضاعة {memo.Number} لأمر الشراء {po.Number}؛ قم بإضافة الصناديق المستلمة",
+                NotificationRelatedTypes.MemoInNeedsDetails,
+                relatedId: memo.Id,
+                type: NotificationKinds.Action);
+            await _context.SaveChangesAsync();
 
             await _auditLogService.LogAsync(
                 User, "CreateMemoRWIn",
@@ -158,6 +169,9 @@ namespace neotonic.Controllers
             memo.IsActive = dto.IsActive;
             await _context.SaveChangesAsync();
 
+            if (!dto.IsActive)
+                await _notifications.MarkRelatedDoneAsync(NotificationRelatedTypes.MemoInNeedsDetails, memo.Id);
+
             await _auditLogService.LogAsync(
                 User, dto.IsActive ? "ActivateMemoRWIn" : "DeactivateMemoRWIn",
                 $"{(dto.IsActive ? "Activated" : "Deactivated")} inbound raw memo '{memo.Number}' (Id: {memo.Id})",
@@ -181,6 +195,8 @@ namespace neotonic.Controllers
                 var conflictPayload = await _context.GetDeleteConflictsAsync(memo);
                 return Conflict(conflictPayload);
             }
+
+            await _notifications.MarkRelatedDoneAsync(NotificationRelatedTypes.MemoInNeedsDetails, memo.Id);
 
             await _auditLogService.LogAsync(
                 User, "DeleteMemoRWIn",
@@ -292,8 +308,21 @@ namespace neotonic.Controllers
 
                 var detail = new MemoRWDetail { MemoId = memo.Id, UomId = box.Id, Tear = dto.Tear };
                 _context.MemoRWDetails.Add(detail);
-                await _context.SaveChangesAsync();
 
+                if (box.ShelfId is null)
+                {
+                    await _notifications.NotifyRolesAsync(
+                        new[] { "Warehouse", "Warehouse Keeper" },
+                        $"Box {box.Barcode} received on memo {memo.Number} has no shelf; put it away|الصندوق {box.Barcode} المستلم في المذكرة {memo.Number} بدون رف؛ قم بوضعه على الرف",
+                        NotificationRelatedTypes.BoxNeedsPutAway,
+                        relatedId: box.Id,
+                        type: NotificationKinds.Action);
+                }
+
+                // D6: First received box added to the memo -> close MemoInNeedsDetails task.
+                await _notifications.MarkRelatedDoneAsync(NotificationRelatedTypes.MemoInNeedsDetails, memo.Id);
+
+                await _context.SaveChangesAsync();
                 await tx.CommitAsync();
 
                 await _auditLogService.LogAsync(
@@ -370,6 +399,20 @@ namespace neotonic.Controllers
                     });
 
                     detail.Uom.ShelfId = dto.ShelfId;
+                }
+
+                if (detail.Uom.ShelfId.HasValue)
+                {
+                    await _notifications.MarkRelatedDoneAsync(NotificationRelatedTypes.BoxNeedsPutAway, detail.UomId);
+                }
+                else
+                {
+                    await _notifications.NotifyRolesAsync(
+                        new[] { "Warehouse", "Warehouse Keeper" },
+                        $"Box {detail.Uom.Barcode} on memo {detail.Memo.Number} has no shelf; put it away|الصندوق {detail.Uom.Barcode} في المذكرة {detail.Memo.Number} بدون رف؛ قم بوضعه على الرف",
+                        NotificationRelatedTypes.BoxNeedsPutAway,
+                        relatedId: detail.UomId,
+                        type: NotificationKinds.Action);
                 }
 
                 await _context.SaveChangesAsync();
@@ -449,6 +492,29 @@ namespace neotonic.Controllers
                 _context.MemoRWDetails.Remove(detail);
                 _context.UOMs.Remove(box);
 
+                await _context.SaveChangesAsync();
+                await _notifications.MarkRelatedDoneAsync(NotificationRelatedTypes.BoxNeedsPutAway, box.Id);
+
+                // Close Action tasks belonging to the samples and certificates deleted with this detail.
+                var deletedSampleIds = samples.Select(s => s.Id).ToList();
+                await _notifications.MarkRelatedDoneForIdsAsync(NotificationRelatedTypes.DeliverySample, deletedSampleIds);
+                await _notifications.MarkRelatedDoneForIdsAsync(NotificationRelatedTypes.SamplePendingCertificate, deletedSampleIds);
+                await _notifications.MarkRelatedDoneForIdsAsync(NotificationRelatedTypes.CertificatePendingResult, certs.Select(c => c.Id));
+                await _notifications.MarkRelatedDoneForIdsAsync(NotificationRelatedTypes.CertificateRejected, certs.Select(c => c.Id));
+                await _notifications.MarkRelatedDoneForIdsAsync(NotificationRelatedTypes.FillingCertificatePendingResult, fcs.Select(c => c.Id));
+                await _notifications.MarkRelatedDoneForIdsAsync(NotificationRelatedTypes.FillingCertificateRejected, fcs.Select(c => c.Id));
+
+                // D2/D3: Re-evaluate affected CRs in case supplier samples or certs were removed.
+                var affectedCrIds = samples
+                    .Where(s => s.SampleType == SampleTypes.Supplier && s.ContractReviewId.HasValue)
+                    .Select(s => s.ContractReviewId!.Value)
+                    .Distinct()
+                    .ToList();
+                foreach (var crId in affectedCrIds)
+                {
+                    await _notifications.NotifySupplierSampleNeededAsync(crId);
+                    await _notifications.NotifyPurchaseOrderReadyAsync(crId);
+                }
                 await _context.SaveChangesAsync();
                 await tx.CommitAsync();
 

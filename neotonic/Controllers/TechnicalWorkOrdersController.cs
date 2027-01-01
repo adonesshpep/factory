@@ -19,11 +19,13 @@ namespace neotonic.Controllers
     {
         private readonly AppDbContext _context;
         private readonly IAuditLogService _audit;
+        private readonly INotificationService _notifications;
 
-        public TechnicalWorkOrdersController(AppDbContext context, IAuditLogService audit)
+        public TechnicalWorkOrdersController(AppDbContext context, IAuditLogService audit, INotificationService notifications)
         {
             _context = context;
             _audit = audit;
+            _notifications = notifications;
         }
 
         // -------------------------------------------------------------
@@ -59,6 +61,16 @@ namespace neotonic.Controllers
             {
                 return Conflict(new { message = "A technical work order with this number already exists|أمر شغل فني بهذا الرقم موجود بالفعل" });
             }
+
+            // E2: New technical work order needs to be received by Technical/Maintenance.
+            var (jobAr, jobEn) = order.JobNature.GetBilingualNames();
+            await _notifications.NotifyRolesAsync(
+                new[] { "Technical", "Maintenance" },
+                $"Technical work order {order.Number} ({jobEn}) at {order.Location} needs to be received|أمر الشغل الفني {order.Number} ({jobAr}) في {order.Location} يحتاج إلى الاستلام",
+                NotificationRelatedTypes.TechnicalWorkOrderCreated,
+                relatedId: order.Id,
+                type: NotificationKinds.Action);
+            await _context.SaveChangesAsync();
 
             await _audit.LogAsync(User, "CreateTechnicalWorkOrder",
                 $"Created technical work order '{order.Number}' (Id: {order.Id})",
@@ -125,6 +137,14 @@ namespace neotonic.Controllers
             order.EstimatedPeriodHours = dto.EstimatedPeriodHours!.Value;
             order.Status = TechnicalWorkOrderStatuses.Received;
 
+            // E2 done / E3 created: Received -> close "needs to be received", open "complete the job".
+            await _notifications.MarkRelatedDoneAsync(NotificationRelatedTypes.TechnicalWorkOrderCreated, order.Id);
+            await _notifications.NotifyRolesAsync(
+                new[] { "Technical", "Maintenance" },
+                $"Technical work order {order.Number} received (est. {order.EstimatedPeriodHours}h); complete the job|تم استلام أمر الشغل الفني {order.Number} (المدة المقدرة {order.EstimatedPeriodHours} ساعة)؛ أكمل العمل",
+                NotificationRelatedTypes.TechnicalWorkOrderReceived,
+                relatedId: order.Id,
+                type: NotificationKinds.Action);
             await _context.SaveChangesAsync();
 
             await _audit.LogAsync(User, "ReceiveTechnicalWorkOrder",
@@ -175,6 +195,8 @@ namespace neotonic.Controllers
                 });
             }
 
+            // E3: Completing the job closes the 'received / complete the job' Action task.
+            await _notifications.MarkRelatedDoneAsync(NotificationRelatedTypes.TechnicalWorkOrderReceived, order.Id);
             await _context.SaveChangesAsync();
 
             await _audit.LogAsync(User, "FinishTechnicalWorkOrder",
@@ -473,6 +495,12 @@ namespace neotonic.Controllers
             order.IsActive = dto.IsActive;
             await _context.SaveChangesAsync();
 
+            if (!dto.IsActive)
+            {
+                await _notifications.MarkRelatedDoneAsync(NotificationRelatedTypes.TechnicalWorkOrderCreated, order.Id);
+                await _notifications.MarkRelatedDoneAsync(NotificationRelatedTypes.TechnicalWorkOrderReceived, order.Id);
+            }
+
             await _audit.LogAsync(User, dto.IsActive ? "ActivateTechnicalWorkOrder" : "DeactivateTechnicalWorkOrder",
                 $"{(dto.IsActive ? "Activated" : "Deactivated")} technical work order '{order.Number}' (Id: {order.Id})",
                 HttpContext.Connection.RemoteIpAddress?.ToString());
@@ -495,6 +523,9 @@ namespace neotonic.Controllers
                 var conflictPayload = await _context.GetDeleteConflictsAsync(order);
                 return Conflict(conflictPayload);
             }
+
+            await _notifications.MarkRelatedDoneAsync(NotificationRelatedTypes.TechnicalWorkOrderCreated, order.Id);
+            await _notifications.MarkRelatedDoneAsync(NotificationRelatedTypes.TechnicalWorkOrderReceived, order.Id);
 
             await _audit.LogAsync(User, "DeleteTechnicalWorkOrder",
                 $"Deleted technical work order '{order.Number}' (Id: {order.Id})",

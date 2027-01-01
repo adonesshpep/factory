@@ -20,12 +20,14 @@ namespace neotonic.Controllers
         private readonly AppDbContext _context;
         private readonly ITransferOrderService _transfer;
         private readonly IAuditLogService _audit;
+        private readonly INotificationService _notifications;
 
-        public ReleaseOrdersController(AppDbContext context, ITransferOrderService transfer, IAuditLogService audit)
+        public ReleaseOrdersController(AppDbContext context, ITransferOrderService transfer, IAuditLogService audit, INotificationService notifications)
         {
             _context = context;
             _transfer = transfer;
             _audit = audit;
+            _notifications = notifications;
         }
 
         [HttpPost("create")]
@@ -160,6 +162,14 @@ namespace neotonic.Controllers
             try { await _transfer.MarkDoneAsync(order.TransferOrderId.Value); }
             catch (InvalidOperationException ex) { return BadRequest(new { message = ex.Message }); }
 
+            await _notifications.NotifyRolesAsync(
+                new[] { "Warehouse", "Warehouse Keeper" },
+                $"Release order {order.Number} is Done; finish it to issue the boxes|أمر الصرف {order.Number} مكتمل؛ قم بإنهائه لصرف الصناديق",
+                NotificationRelatedTypes.ReleaseOrderDone,
+                relatedId: order.Id,
+                type: NotificationKinds.Action);
+            await _context.SaveChangesAsync();
+
             await _audit.LogAsync(User, "MarkReleaseOrderDone",
                 $"Marked release order '{order.Number}' Done (Id: {order.Id})",
                 HttpContext.Connection.RemoteIpAddress?.ToString());
@@ -175,6 +185,8 @@ namespace neotonic.Controllers
 
             try { await _transfer.CancelAsync(order.TransferOrderId.Value); }
             catch (InvalidOperationException ex) { return BadRequest(new { message = ex.Message }); }
+
+            await _notifications.MarkRelatedDoneAsync(NotificationRelatedTypes.ReleaseOrderDone, order.Id);
 
             await _audit.LogAsync(User, "CancelReleaseOrder",
                 $"Cancelled release order '{order.Number}' (Id: {order.Id})",
@@ -192,6 +204,11 @@ namespace neotonic.Controllers
 
             try { await _transfer.FinishAsync(order.TransferOrderId.Value, dto.ScannedUomIds); }
             catch (InvalidOperationException ex) { return BadRequest(new { message = ex.Message }); }
+
+            await _notifications.MarkRelatedDoneAsync(NotificationRelatedTypes.ReleaseOrderDone, order.Id);
+
+            await NotifyIfOrderReadyToStartAsync(order);
+            await _context.SaveChangesAsync();
 
             await _audit.LogAsync(User, "FinishReleaseOrder",
                 $"Finished release order '{order.Number}' (Id: {order.Id}, scanned {dto.ScannedUomIds.Count})",
@@ -282,11 +299,71 @@ namespace neotonic.Controllers
                 return Conflict(conflictPayload);
             }
 
+            await _notifications.MarkRelatedDoneAsync(NotificationRelatedTypes.ReleaseOrderDone, order.Id);
+
             await _audit.LogAsync(User, "DeleteReleaseOrder",
                 $"Deleted release order '{order.Number}' (Id: {order.Id})",
                 HttpContext.Connection.RemoteIpAddress?.ToString());
 
             return Ok(new { message = "Release order deleted successfully|تم حذف أمر الصرف بنجاح" });
+        }
+
+        private async Task NotifyIfOrderReadyToStartAsync(ReleaseOrder order)
+        {
+            if (order.ManufacturingOrderId.HasValue)
+            {
+                var moId = order.ManufacturingOrderId.Value;
+                var mo = await _context.ManufacturingOrders
+                    .AsNoTracking()
+                    .Where(m => m.Id == moId)
+                    .Select(m => new { m.Id, m.Number, m.Status })
+                    .FirstOrDefaultAsync();
+
+                if (mo is not null && mo.Status == ManufacturingOrderStatuses.Done)
+                {
+                    var statuses = await _context.ReleaseOrders
+                        .Where(r => r.ManufacturingOrderId == moId)
+                        .Select(r => r.TransferOrder == null ? (TransferOrderStatuses?)null : r.TransferOrder.Status)
+                        .ToListAsync();
+
+                    if (statuses.Count > 0 && statuses.All(s => s == TransferOrderStatuses.Executed))
+                    {
+                        await _notifications.NotifyRolesAsync(
+                            new[] { "Production", "Manager" },
+                            $"All materials for manufacturing order {mo.Number} are on the floor; you can start it|جميع مواد أمر التصنيع {mo.Number} أصبحت على أرضية الإنتاج؛ يمكنك بدء الأمر الآن",
+                            NotificationRelatedTypes.ManufacturingOrderReadyToStart,
+                            relatedId: mo.Id,
+                            type: NotificationKinds.Action);
+                    }
+                }
+            }
+            else if (order.FillingOrderId.HasValue)
+            {
+                var foId = order.FillingOrderId.Value;
+                var fo = await _context.FillingOrders
+                    .AsNoTracking()
+                    .Where(f => f.Id == foId)
+                    .Select(f => new { f.Id, f.Number, f.Status })
+                    .FirstOrDefaultAsync();
+
+                if (fo is not null && fo.Status == FillingOrderStatuses.Done)
+                {
+                    var statuses = await _context.ReleaseOrders
+                        .Where(r => r.FillingOrderId == foId)
+                        .Select(r => r.TransferOrder == null ? (TransferOrderStatuses?)null : r.TransferOrder.Status)
+                        .ToListAsync();
+
+                    if (statuses.Count > 0 && statuses.All(s => s == TransferOrderStatuses.Executed))
+                    {
+                        await _notifications.NotifyRolesAsync(
+                            new[] { "Production", "Manager" },
+                            $"All materials for filling order {fo.Number} are on the floor; you can start it|جميع مواد أمر التعبئة {fo.Number} أصبحت على أرضية الإنتاج؛ يمكنك بدء الأمر الآن",
+                            NotificationRelatedTypes.FillingOrderReadyToStart,
+                            relatedId: fo.Id,
+                            type: NotificationKinds.Action);
+                    }
+                }
+            }
         }
 
         private async Task<ReleaseOrderResponseDto> ToResponseDto(int id)

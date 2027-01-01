@@ -18,9 +18,11 @@ namespace neotonic.Controllers
 
         [HttpGet("index")]
         public async Task<IActionResult> Index(
-     [FromQuery] int page = 1,
-     [FromQuery] int pageSize = 20,
-     [FromQuery] bool unreadOnly = false)
+            [FromQuery] int page = 1,
+            [FromQuery] int pageSize = 20,
+            [FromQuery] bool unreadOnly = false,
+            [FromQuery] NotificationKinds? type = null,
+            [FromQuery] bool? isDone = null)
         {
             if (page < 1) page = 1;
             if (pageSize < 1 || pageSize > 100) pageSize = 20;
@@ -32,16 +34,23 @@ namespace neotonic.Controllers
             var visible = _context.Notifications
                 .Where(n => n.UserId == userId || (n.UserId == null && roles.Contains(n.Role)));
 
-            var unreadCount = await visible.CountAsync(n => !n.IsRead);
             // Maintenance reminder generator.
             // Runs when the caller has the "Maintenance" role. Inserts one notification
             // per scheduled maintenance cell per day, from the first day of the scheduled
             // week until CompletedAt is set or the week ends.
+            // Runs before counting so counts include newly generated reminders.
             if (roles.Contains("Maintenance"))
             {
                 await GenerateMaintenanceRemindersAsync();
             }
-            var query = unreadOnly ? visible.Where(n => !n.IsRead) : visible;
+
+            var unreadCount = await visible.CountAsync(n => !n.IsRead);
+            var pendingCount = await visible.CountAsync(n => n.Type == NotificationKinds.Action && !n.IsDone);
+
+            var query = visible;
+            if (unreadOnly) query = query.Where(n => !n.IsRead);
+            if (type.HasValue) query = query.Where(n => n.Type == type.Value);
+            if (isDone.HasValue) query = query.Where(n => n.IsDone == isDone.Value);
 
             var ordered = query.OrderByDescending(n => n.CreatedAt).ThenByDescending(n => n.Id);
             var totalCount = await ordered.CountAsync();
@@ -56,7 +65,10 @@ namespace neotonic.Controllers
                     RelatedId = n.RelatedId,
                     CreatedAt = n.CreatedAt,
                     IsRead = n.IsRead,
-                    ReadAt = n.ReadAt
+                    ReadAt = n.ReadAt,
+                    Type = n.Type,
+                    IsDone = n.IsDone,
+                    DoneAt = n.DoneAt
                 }).ToListAsync();
 
             return Ok(new
@@ -66,9 +78,11 @@ namespace neotonic.Controllers
                 Page = page,
                 PageSize = pageSize,
                 TotalPages = (int)Math.Ceiling(totalCount / (double)pageSize),
-                UnreadCount = unreadCount
+                UnreadCount = unreadCount,
+                PendingCount = pendingCount
             });
         }
+
         [HttpGet("unread-count")]
         public async Task<IActionResult> UnreadCount()
         {
@@ -76,12 +90,13 @@ namespace neotonic.Controllers
             var roles = User.FindAll(System.Security.Claims.ClaimTypes.Role).Select(c => c.Value).ToList();
             if (userId is null) return Unauthorized();
 
-            var count = await _context.Notifications
-                .Where(n => !n.IsRead
-                            && (n.UserId == userId || (n.UserId == null && roles.Contains(n.Role))))
-                .CountAsync();
+            var visible = _context.Notifications
+                .Where(n => n.UserId == userId || (n.UserId == null && roles.Contains(n.Role)));
 
-            return Ok(new { unreadCount = count });
+            var count = await visible.CountAsync(n => !n.IsRead);
+            var pendingCount = await visible.CountAsync(n => n.Type == NotificationKinds.Action && !n.IsDone);
+
+            return Ok(new { unreadCount = count, pendingCount });
         }
         [HttpPut("read/{id}")]
         public async Task<IActionResult> MarkRead(int id)
@@ -171,7 +186,7 @@ namespace neotonic.Controllers
 
             foreach (var cell in toNotify)
             {
-                var msg = $"Scheduled maintenance for machine {cell.Machine.MachineNumber} - {cell.Machine.NameEn} (week {week} of month {month})";
+                var msg = $"Scheduled maintenance for machine {cell.Machine.MachineNumber} - {cell.Machine.NameEn} (week {week} of month {month})|صيانة مجدولة للماكينة {cell.Machine.MachineNumber} - {cell.Machine.NameEn} (الأسبوع {week} من الشهر {month})";
                 _context.Notifications.Add(new Notification
                 {
                     Role = "Maintenance",
@@ -180,7 +195,11 @@ namespace neotonic.Controllers
                     RelatedType = NotificationRelatedTypes.MaintenanceScheduled,
                     RelatedId = cell.Id,
                     CreatedAt = DateTime.UtcNow,
-                    IsRead = false
+                    IsRead = false,
+                    ReadAt = null,
+                    Type = NotificationKinds.Action,
+                    IsDone = false,
+                    DoneAt = null
                 });
             }
 

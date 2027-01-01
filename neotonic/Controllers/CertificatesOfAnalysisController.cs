@@ -82,11 +82,18 @@ namespace neotonic.Controllers
                 _context.CertificatesOfAnalysis.Add(certificate);
                 await _context.SaveChangesAsync();
 
+                await _notifications.CloseSampleCertificateTasksAsync(sample.Id);
+
                 await _notifications.NotifyAsync(
                     "Admin",
-                    $"Certificate {certificate.Number} for sample {sample.Number} is pending a result",
+                    $"Certificate {certificate.Number} for sample {sample.Number} is pending a result|الشهادة {certificate.Number} للعينة {sample.Number} بانتظار تحديد النتيجة",
                     NotificationRelatedTypes.CertificatePendingResult,
-                    relatedId: certificate.Id);
+                    relatedId: certificate.Id,
+                    type: NotificationKinds.Action);
+
+                // D3: PO creation unblocks once an active certificate exists for the CR.
+                if (sample.ContractReviewId.HasValue)
+                    await _notifications.NotifyPurchaseOrderReadyAsync(sample.ContractReviewId.Value);
 
                 await _context.SaveChangesAsync();
                 await tx.CommitAsync();
@@ -118,6 +125,8 @@ namespace neotonic.Controllers
             var certificate = await _context.CertificatesOfAnalysis.FindAsync(id);
             if (certificate is null)
                 return NotFound(new { message = "Certificate of analysis not found|شهادة التحليل غير موجود" });
+
+            var oldSampleId = certificate.SampleId;
 
             if (!string.IsNullOrWhiteSpace(dto.Number))
                 certificate.Number = dto.Number.Trim();
@@ -154,6 +163,24 @@ namespace neotonic.Controllers
             try
             {
                 await _context.SaveChangesAsync();
+
+                if (oldSampleId != certificate.SampleId)
+                {
+                    await _notifications.CloseSampleCertificateTasksAsync(certificate.SampleId);
+                    await _notifications.NotifySampleNeedsCertificateAsync(oldSampleId);
+
+                    // D3: Re-evaluate PO readiness for both old and new sample's contract review.
+                    var crIds = await _context.Samples
+                        .Where(s => s.Id == oldSampleId || s.Id == certificate.SampleId)
+                        .Where(s => s.ContractReviewId != null)
+                        .Select(s => s.ContractReviewId!.Value)
+                        .Distinct()
+                        .ToListAsync();
+                    foreach (var crId in crIds)
+                        await _notifications.NotifyPurchaseOrderReadyAsync(crId);
+
+                    await _context.SaveChangesAsync();
+                }
             }
             catch (DbUpdateException ex) when (ex.InnerException is SqlException sqlEx && sqlEx.Number is 2601 or 2627)
             {
@@ -192,6 +219,7 @@ namespace neotonic.Controllers
                 var certificate = await _context.CertificatesOfAnalysis
                     .FromSqlRaw("SELECT * FROM certificates_of_analysis WITH (UPDLOCK) WHERE Id = {0}", id)
                     .Include(c => c.Sample)
+                    .ThenInclude(s => s.Uom)
                     .FirstOrDefaultAsync();
 
                 if (certificate is null)
@@ -206,6 +234,8 @@ namespace neotonic.Controllers
                 int? newLocationId = null;
                 string? fromCode = null;
                 string? toCode = null;
+                string? targetZoneEn = null;
+                string? targetZoneAr = null;
 
                 if (sample.SampleType == SampleTypes.Delivery)
                 {
@@ -259,6 +289,9 @@ namespace neotonic.Controllers
                         return Conflict(new { message = "Target zone is missing from the inventory|منطقة الهدف مفقودة من المخزون" });
                     }
 
+                    targetZoneEn = targetLocation.NameEn;
+                    targetZoneAr = targetLocation.NameAr;
+
                     if (box.LocationId == targetLocation.Id && box.ShelfId is null)
                     {
                         // Already in the target zone with no shelf: only the result changes.
@@ -298,20 +331,42 @@ namespace neotonic.Controllers
                 certificate.RejectionReason = reason;
                 if (sample.SampleType == SampleTypes.Delivery && boxMoved)
                 {
-                    await _notifications.NotifyAsync(
-                        "Warehouse",
-                        $"Box {sample.Uom!.Barcode} moved to a new zone; put it away",
+                    await _notifications.NotifyRolesAsync(
+                        new[] { "Warehouse", "Warehouse Keeper" },
+                        $"Box {sample.Uom!.Barcode} moved to {targetZoneEn}; put it away|تم نقل الصندوق {sample.Uom!.Barcode} إلى {targetZoneAr}؛ قم بوضعه على الرف",
                         NotificationRelatedTypes.BoxNeedsPutAway,
-                        relatedId: sample.UomId);
+                        relatedId: sample.UomId,
+                        type: NotificationKinds.Action);
                 }
+
+                await _notifications.MarkRelatedDoneAsync(
+                    NotificationRelatedTypes.CertificatePendingResult, certificate.Id);
 
                 if (result == AnalysisResults.Rejected)
                 {
-                    await _notifications.NotifyAsync(
-                        "Admin",
-                        $"Certificate {certificate.Number} is Rejected; decide on the box",
-                        NotificationRelatedTypes.CertificateRejected,
-                        relatedId: certificate.Id);
+                    if (sample.UomId.HasValue)
+                    {
+                        await _notifications.NotifyRolesAsync(
+                            new[] { "Admin", "QA", "Quality Manager" },
+                            $"Certificate {certificate.Number} rejected ({reason}); decide on the box (return / scrap / quarantine)|شهادة التحليل {certificate.Number} مرفوضة ({reason})؛ حدد الإجراء على الصندوق (إرجاع / إتلاف / حجر)",
+                            NotificationRelatedTypes.CertificateRejected,
+                            relatedId: certificate.Id,
+                            type: NotificationKinds.Action);
+                    }
+                    else
+                    {
+                        await _notifications.NotifyRolesAsync(
+                            new[] { "Admin", "QA", "Quality Manager" },
+                            $"Certificate {certificate.Number} for supplier sample rejected ({reason}); follow up with supplier|شهادة التحليل {certificate.Number} لعينة المورد مرفوضة ({reason})؛ تابع مع المورد",
+                            NotificationRelatedTypes.CertificateRejected,
+                            relatedId: certificate.Id,
+                            type: NotificationKinds.Info);
+                    }
+                }
+                else
+                {
+                    await _notifications.MarkRelatedDoneAsync(
+                        NotificationRelatedTypes.CertificateRejected, certificate.Id);
                 }
 
                 // Latest active certificate on the sample wins.
@@ -414,6 +469,16 @@ namespace neotonic.Controllers
             certificate.IsActive = dto.IsActive;
             await _context.SaveChangesAsync();
 
+            var crId = await _context.Samples
+                .Where(s => s.Id == certificate.SampleId)
+                .Select(s => s.ContractReviewId)
+                .FirstOrDefaultAsync();
+            if (crId.HasValue)
+                await _notifications.NotifyPurchaseOrderReadyAsync(crId.Value);
+            if (!dto.IsActive)
+                await _notifications.MarkRelatedDoneAsync(NotificationRelatedTypes.CertificatePendingResult, certificate.Id);
+            await _context.SaveChangesAsync();
+
             await _auditLogService.LogAsync(
                 User,
                 dto.IsActive ? "ActivateCertificateOfAnalysis" : "DeactivateCertificateOfAnalysis",
@@ -442,6 +507,19 @@ namespace neotonic.Controllers
                 var conflictPayload = await _context.GetDeleteConflictsAsync(certificate);
                 return Conflict(conflictPayload);
             }
+
+            await _notifications.MarkRelatedDoneAsync(
+                NotificationRelatedTypes.CertificatePendingResult, certificate.Id);
+            await _notifications.MarkRelatedDoneAsync(
+                NotificationRelatedTypes.CertificateRejected, certificate.Id);
+            await _notifications.NotifySampleNeedsCertificateAsync(certificate.SampleId);
+            var crId = await _context.Samples
+                .Where(s => s.Id == certificate.SampleId)
+                .Select(s => s.ContractReviewId)
+                .FirstOrDefaultAsync();
+            if (crId.HasValue)
+                await _notifications.NotifyPurchaseOrderReadyAsync(crId.Value);
+            await _context.SaveChangesAsync();
 
             await _auditLogService.LogAsync(
                 User,

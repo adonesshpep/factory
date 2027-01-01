@@ -20,12 +20,14 @@ namespace neotonic.Controllers
         private readonly AppDbContext _context;
         private readonly IAuditLogService _audit;
         private readonly ITransferOrderService _transfer;
+        private readonly INotificationService _notifications;
 
-        public ManufacturingOrdersController(AppDbContext context, IAuditLogService audit, ITransferOrderService transfer)
+        public ManufacturingOrdersController(AppDbContext context, IAuditLogService audit, ITransferOrderService transfer, INotificationService notifications)
         {
             _context = context;
             _audit = audit;
             _transfer = transfer;
+            _notifications = notifications;
         }
 
         [Authorize(Roles = "Admin, Production, Manager")]
@@ -168,6 +170,14 @@ namespace neotonic.Controllers
                     TransferOrderId = fillingTransfer.Id
                 });
 
+                var releaseOrderCount = order.MaterialLines.Count + 1;
+                await _notifications.NotifyRolesAsync(
+                    new[] { "Warehouse", "Warehouse Keeper" },
+                    $"Manufacturing order {order.Number} created — set boxes/lines on its {releaseOrderCount} release orders|أمر التصنيع {order.Number} أُنشئ — يرجى تحديد الصناديق/الأسطر على أوامر الصرف الخاصة به ({releaseOrderCount})",
+                    NotificationRelatedTypes.ReleaseOrdersNeedLines,
+                    relatedId: order.Id,
+                    type: NotificationKinds.Action);
+
                 await _context.SaveChangesAsync();
                 await tx.CommitAsync();
 
@@ -214,12 +224,26 @@ namespace neotonic.Controllers
                 foreach (var ro in order.ReleaseOrders)
                 {
                     if (ro.TransferOrderId is null)
-                        throw new InvalidOperationException($"Release order {ro.Number} has no transfer order");
+                        throw new InvalidOperationException($"Release order {ro.Number} has no transfer order|أمر الصرف {ro.Number} لا يحتوي على أمر تحويل");
 
                     await _transfer.MarkDoneAsync(ro.TransferOrderId.Value);
                 }
 
                 order.Status = ManufacturingOrderStatuses.Done;
+
+                foreach (var ro in order.ReleaseOrders)
+                {
+                    await _notifications.NotifyRolesAsync(
+                        new[] { "Warehouse", "Warehouse Keeper" },
+                        $"Manufacturing order {order.Number}: release order {ro.Number} is Done and ready to finish|أمر التصنيع {order.Number}: أمر الصرف {ro.Number} مكتمل وجاهز للإنهاء",
+                        NotificationRelatedTypes.ReleaseOrderDone,
+                        relatedId: ro.Id,
+                        type: NotificationKinds.Action);
+                }
+
+                await _notifications.MarkRelatedDoneAsync(
+                    NotificationRelatedTypes.ReleaseOrdersNeedLines, order.Id);
+
                 await _context.SaveChangesAsync();
                 await tx.CommitAsync();
 
@@ -267,12 +291,21 @@ namespace neotonic.Controllers
                     // cancel is no longer safe — refuse.
                     if (ro.TransferOrder.Status != TransferOrderStatuses.Done)
                         throw new InvalidOperationException(
-                            $"Release order '{ro.Number}' is not in the Done state and cannot be safely cancelled");
+                            $"Release order '{ro.Number}' is not in the Done state and cannot be safely cancelled|أمر الصرف '{ro.Number}' ليس في الحالة المكتملة ولا يمكن إلغاؤه بأمان");
 
                     await _transfer.CancelAsync(ro.TransferOrderId.Value);
                 }
 
                 order.Status = ManufacturingOrderStatuses.Cancelled;
+                await _notifications.MarkRelatedDoneForIdsAsync(
+                    NotificationRelatedTypes.ReleaseOrderDone,
+                    order.ReleaseOrders.Select(r => r.Id));
+                await _notifications.MarkRelatedDoneAsync(
+                    NotificationRelatedTypes.ReleaseOrdersNeedLines, order.Id);
+                await _notifications.MarkRelatedDoneAsync(
+                    NotificationRelatedTypes.ManufacturingOrderReadyToStart, order.Id);
+                await _notifications.MarkRelatedDoneAsync(
+                    NotificationRelatedTypes.ManufacturingStepReady, order.Id);
                 await _context.SaveChangesAsync();
                 await tx.CommitAsync();
 
@@ -321,6 +354,25 @@ namespace neotonic.Controllers
                 });
 
             order.Status = ManufacturingOrderStatuses.InProgress;
+
+            var startProtocolLocations = order.ProtocolId.HasValue
+                ? await _context.GetProtocolLocationsAsync(order.ProtocolId.Value)
+                : new List<Location>();
+            var startStepLoc = startProtocolLocations.FirstOrDefault();
+
+            await _notifications.MarkRelatedDoneAsync(
+                NotificationRelatedTypes.ManufacturingOrderReadyToStart, order.Id);
+            await _notifications.MarkRelatedDoneAsync(
+                NotificationRelatedTypes.ManufacturingStepReady, order.Id);
+            await _notifications.NotifyRolesAsync(
+                new[] { "Production" },
+                startStepLoc is not null
+                    ? $"Manufacturing order {order.Number} started — ready for {startStepLoc.NameEn} step|أمر التصنيع {order.Number} بدأ — جاهز لخطوة {startStepLoc.NameAr}"
+                    : $"Manufacturing order {order.Number} started — ready for the first production step|أمر التصنيع {order.Number} بدأ — جاهز لخطوة الإنتاج الأولى",
+                NotificationRelatedTypes.ManufacturingStepReady,
+                relatedId: order.Id,
+                type: NotificationKinds.Action);
+
             await _context.SaveChangesAsync();
 
             await _audit.LogAsync(User, "StartManufacturingOrder",
@@ -471,7 +523,7 @@ namespace neotonic.Controllers
                 {
                     var totals = await GetStepBeforeFillingTotalsAsync(order);
                     if (totals is null)
-                        throw new InvalidOperationException("Could not determine the step before filling");
+                        throw new InvalidOperationException("Could not determine the step before filling|تعذر تحديد الخطوة السابقة للتعبئة");
 
                     var report = new FillingReport
                     {
@@ -492,7 +544,7 @@ namespace neotonic.Controllers
 
                 if (dto.ProductWeight > report2.RemainingProductWeight)
                     throw new InvalidOperationException(
-                        $"Only {report2.RemainingProductWeight} product weight remains");
+                        $"Only {report2.RemainingProductWeight} product weight remains|لا يتبقى من وزن المنتج سوى {report2.RemainingProductWeight}");
 
                 // NEW — always create a fresh line
                 var line = new FillingReportLine
@@ -812,6 +864,19 @@ namespace neotonic.Controllers
                 }
 
                 order.Status = ManufacturingOrderStatuses.Executed;
+
+                await _notifications.MarkRelatedDoneAsync(
+                    NotificationRelatedTypes.ManufacturingStepReady, order.Id);
+                await _notifications.MarkRelatedDoneAsync(
+                    NotificationRelatedTypes.ManufacturingOrderReadyToStart, order.Id);
+
+                await _notifications.NotifyRolesAsync(
+                    new[] { "QA", "Quality Manager" },
+                    $"MO {order.Number} finished filling — output boxes (lot {order.Lot}) are in quarantine awaiting QC/accepting|أمر التصنيع {order.Number} أنهى التعبئة — صناديق الإنتاج (تشغيلة {order.Lot}) موجودة في الحجر بانتظار الفحص/الاستلام",
+                    NotificationRelatedTypes.ManufacturingOrderOutputInQuarantine,
+                    relatedId: order.Id,
+                    type: NotificationKinds.Info);
+
                 await _context.SaveChangesAsync();
                 await tx.CommitAsync();
 
@@ -1072,6 +1137,14 @@ namespace neotonic.Controllers
                 _context.ManufacturingOrders.Remove(order);
 
                 await _context.SaveChangesAsync();
+                await _notifications.MarkRelatedDoneForIdsAsync(
+                    NotificationRelatedTypes.ReleaseOrderDone, releaseOrderIds);
+                await _notifications.MarkRelatedDoneAsync(
+                    NotificationRelatedTypes.ReleaseOrdersNeedLines, order.Id);
+                await _notifications.MarkRelatedDoneAsync(
+                    NotificationRelatedTypes.ManufacturingOrderReadyToStart, order.Id);
+                await _notifications.MarkRelatedDoneAsync(
+                    NotificationRelatedTypes.ManufacturingStepReady, order.Id);
                 await tx.CommitAsync();
 
                 await _audit.LogAsync(User, "DeleteManufacturingOrder",
@@ -1425,6 +1498,24 @@ namespace neotonic.Controllers
                 await _context.SaveChangesAsync();
 
                 await writeReportAsync(order, userId);
+
+                await _context.SaveChangesAsync();
+
+                var nextLocNames = await _context.Locations
+                    .Where(l => l.Id == nextLocationId)
+                    .Select(l => new { l.NameEn, l.NameAr })
+                    .FirstOrDefaultAsync();
+
+                await _notifications.MarkRelatedDoneAsync(
+                    NotificationRelatedTypes.ManufacturingStepReady, order.Id);
+                await _notifications.NotifyRolesAsync(
+                    new[] { "Production" },
+                    nextLocNames is not null
+                        ? $"MO {order.Number} moved to {nextLocNames.NameEn}; ready for next step|أمر التصنيع {order.Number} انتقل إلى {nextLocNames.NameAr}؛ جاهز للخطوة التالية"
+                        : $"MO {order.Number} completed {stepName}; ready for next step|أمر التصنيع {order.Number} أكمل خطوة {stepName}؛ جاهز للخطوة التالية",
+                    NotificationRelatedTypes.ManufacturingStepReady,
+                    relatedId: order.Id,
+                    type: NotificationKinds.Action);
 
                 await _context.SaveChangesAsync();
                 await tx.CommitAsync();

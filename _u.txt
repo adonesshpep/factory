@@ -1,0 +1,489 @@
+﻿A  protocol with this {FieldFromIndex(sqlEx.Message)} already exists|بروتوكول بهذا الحقل موجود بالفعل
+A box path with this code already exists|مسار صندوق بهذا الرمز موجود بالفعل
+A box with this barcode already exists|صندوق بهذا الباركود موجود بالفعل
+A category with this name already exists|فئة بهذا الاسم موجودة بالفعل
+A certificate from a sample on this box is linked to a purchase order; the box cannot be removed|توجد شهادة من عينة على هذا الصندوق مرتبطة بأمر شراء، لا يمكن إزالة الصندوق
+A certificate of analysis with this number already exists|شهادة تحليل بهذا الرقم موجودة بالفعل
+A cleaning request with this number already exists|طلب تنظيف بهذا الرقم موجود بالفعل
+A contract review with this number already exists|مراجعة عقد بهذا الرقم موجودة بالفعل
+A department with this {FieldFromIndex(sqlEx.Message)} already exists|القسم بهذا هذا الحقل موجود بالفعل
+A draft schedule for this year already exists|يوجد بالفعل جدول مسودة لهذه السنة
+A filling certificate from a sample on this box is linked to a purchase order; the box cannot be removed|توجد شهادة تعبئة من عينة على هذا الصندوق مرتبطة بأمر شراء، لا يمكن إزالة الصندوق
+A filling certificate with this number already exists|شهادة تعبئة بهذا الرقم موجودة بالفعل
+A filling order with this number already exists|أمر تعبئة بهذا الرقم موجود بالفعل
+A machine with this {FieldFromIndex(sqlEx.Message)} already exists|الآلة بهذا هذا الحقل موجود بالفعل
+A manufacturing certificate with this number already exists|شهادة تصنيع بهذا الرقم موجودة بالفعل
+A manufacturing order with this number or lot already exists
+A Material Type with this name already exists|نوع مادة بهذا الاسم موجود بالفعل
+A material with this {field} already exists|المادة بهذا هذا الحقل موجود بالفعل
+A memo out with this number already exists|مذكرة إخراج بهذا الرقم موجودة بالفعل
+A memo with this number already exists|مذكرة بهذا الرقم موجودة بالفعل
+A preparing order with this number already exists|أمر تجهيز بهذا الرقم موجود بالفعل
+A product with this {field} already exists|المنتج بهذا هذا الحقل موجود بالفعل
+A protocol with this {FieldFromIndex(sqlEx.Message)} already exists|البروتوكول بهذا هذا الحقل موجود بالفعل
+A purchase order with this number already exists|أمر شراء بهذا الرقم موجود بالفعل
+A quarantine order with this number already exists|أمر حجر بهذا الرقم موجود بالفعل
+A release order with this number already exists|أمر صرف بهذا الرقم موجود بالفعل
+A sample with this number already exists|عينة بهذا الرقم موجودة بالفعل
+A scale equalization with this number already exists|معايرة ميزان بهذا الرقم موجودة بالفعل
+A scale with this {FieldFromIndex(sqlEx.Message)} already exists|الميزان بهذا هذا الحقل موجود بالفعل
+A schedule for this year already exists|يوجد بالفعل جدول لهذه السنة
+A scrap order with this number already exists|أمر إتلاف بهذا الرقم موجود بالفعل
+A shelf with this number already exists at this location|رف بهذا الرقم موجود بالفعل في هذا الموقع
+A step type with this name already exists|نوع خطوة بهذا الاسم موجود بالفعل
+A step with this {field} already exists|الخطوة بهذا هذا الحقل موجود بالفعل
+A supplier return order with this number already exists|أمر إرجاع للمورد بهذا الرقم موجود بالفعل
+A supplier with this {FieldFromIndex(sqlEx.Message)} already exists|المورد بهذا هذا الحقل موجود بالفعل
+A technical work order with this number already exists|أمر شغل فني بهذا الرقم موجود بالفعل
+Accepting order {(dto.IsActive ? 
+Accepting order deleted successfully|تم حذف أمر القبول بنجاح
+Accepting order not found|أمر القبول غير موجود
+Account deleted successfully|تم حذف الحساب بنجاح
+Account is deactivated|الحساب معطل
+Admin accounts cannot be deleted by another admin. Use the self-delete endpoint instead.|لا يمكن لمسؤول حذف حساب مسؤول آخر. استخدم نقطة الحذف الذاتي بدلاً من ذلك.
+After weight cannot exceed before weight|لا يمكن أن يتجاوز وزن ما بعد عن وزن ما قبل
+All boxes must be of the same material|يجب أن تكون جميع الصناديق من نفس المادة
+All boxes must be of the same product|يجب أن تكون جميع الصناديق من نفس المنتج
+All boxes must be the same kind (material or product)|يجب أن تكون جميع الصناديق من نفس النوع (مادة أو منتج)
+All boxes must be the same kind|يجب أن تكون جميع الصناديق من نفس النوع
+An accepting order with this number already exists|أمر قبول بهذا الرقم موجود بالفعل
+An annual plan with this number already exists|خطة سنوية بهذا الرقم موجودة بالفعل
+An RFQ with this number already exists|طلب عرض سعر بهذا الرقم موجود بالفعل
+An unexpected error occurred while setting the certificate result|حدث خطأ غير متوقع أثناء تعيين نتيجة الشهادة
+Analysis date cannot be before the sample date|لا يمكن أن يكون تاريخ التحليل قبل تاريخ العينة
+Annual plan {(dto.IsActive ? 
+Annual plan deleted successfully|تم حذف الخطة السنوية بنجاح
+Annual plan does not exist or is inactive|الخطة السنوية غير موجود أو غير نشط
+Annual plan not found|الخطة السنوية غير موجود
+Another active schedule already exists for this year|يوجد بالفعل جدول نشط آخر لهذه السنة
+Archived schedules cannot be edited|لا يمكن تعديل الجداول المؤرشفة
+At least one of English Job or Arabic Job must be provided|يجب توفير المسمى الوظيفي بالإنجليزية أو بالعربية على الأقل
+At least one of English Name or Arabic Name must be provided|يجب توفير الاسم بالإنجليزية أو بالعربية على الأقل
+At least one of EnName or ArName must be provided|يجب توفير الاسم بالإنجليزية أو بالعربية على الأقل
+At least one of Name or Code must be provided|يجب توفير الاسم أو الرمز على الأقل
+Barcode is required|الباركود مطلوب
+Barcode must be a positive numeric value|يجب أن يكون الباركود قيمة رقمية موجبة
+Barcode number must be the next sequential number: {nextNumber}|يجب أن يكون رقم الباركود هو الرقم التسلسلي التالي: {nextNumber}
+Before weight {beforeWeight} does not match box quantity {box.Quantity}|الوزن قبل {beforeWeight} لا يطابق كمية الصندوق {box.Quantity}
+Big UOM has only {bigUom.Quantity}, need {weightPerFill}|وحدة القياس الكبيرة تحتوي فقط على {bigUom.Quantity}، المطلوب {weightPerFill}
+Big UOM is not at Virtual Filling|وحدة القياس الكبيرة ليست في موقع التعبئة الافتراضي
+Big UOM not found|وحدة القياس الكبيرة غير موجودة
+Birth date cannot be in the future|لا يمكن أن يكون تاريخ الميلاد في المستقبل
+Box {box.Barcode} does not match the supplier/memo/material of any line on this order|الصندوق {box.Barcode} لا يطابق المورد/المذكرة/المادة لأي سطر في هذا الأمر
+Box {box.Barcode} has only {box.Quantity} available
+Box {box.Barcode} has only {box.Quantity} available|الصندوق {box.Barcode} يحتوي فقط على {box.Quantity} متاح
+Box {box.Barcode} has zero quantity|الصندوق {box.Barcode} كميته صفر
+Box {box.Barcode} is not in {inv.NameEn}'s {newSourceZone} zone|الصندوق {box.Barcode} ليس في منطقة {newSourceZone} الخاصة بـ {inv.NameEn}
+Box {box.Barcode} is not in {inv.NameEn}'s {sourceZone} zone|الصندوق {box.Barcode} ليس في منطقة {sourceZone} الخاصة بـ {inv.NameEn}
+Box {box.Barcode} is not in {inv.NameEn}'s accepted zone|الصندوق {box.Barcode} ليس في منطقة المقبول الخاصة بـ {inv.NameEn}
+Box {box.Barcode} is not in {inv.NameEn}'s quarantine zone|الصندوق {box.Barcode} ليس في منطقة الحجر الخاصة بـ {inv.NameEn}
+Box {box.Barcode} is not in Filling Accepted
+Box {box.Barcode} is not in Filling Accepted|الصندوق {box.Barcode} ليس في مقبول التعبئة
+Box {box.Barcode} is not in the source zone|الصندوق {box.Barcode} ليس في منطقة المصدر
+Box {box.Barcode} is not of packaging material {m.MaterialNumber}|الصندوق {box.Barcode} ليس من مادة التعبئة والتغليف {m.MaterialNumber}
+Box {box.Barcode} is not of the requested material
+Box {box.Barcode} is not of the requested material|الصندوق {box.Barcode} ليس من المادة المطلوبة
+Box {line.UomId} does not exist
+Box {line.UomId} does not exist|الصندوق {line.UomId} غير موجود
+Box {uomId} does not belong to supplier {order.SupplierId}; only boxes of the same supplier can be returned|الصندوق {uomId} لا ينتمي إلى المورد {order.SupplierId}؛ يمكن إرجاع صناديق نفس المورد فقط
+Box {uomId} does not exist|الصندوق {uomId} غير موجود
+Box does not exist|الصندوق غير موجود
+Box for this sample no longer exists|الصندوق الخاص بهذه العينة لم يعد موجوداً
+Box is already on that shelf|الصندوق موجود بالفعل على هذا الرف
+Box is not a material box|الصندوق ليس صندوق مادة
+Box is not in a real inventory zone; cannot apply certificate result|الصندوق ليس في منطقة مخزون فعلية، لا يمكن تطبيق نتيجة الشهادة
+Box is not in the {stepNameEn} step|الصندوق ليس في خطوة {stepNameEn}
+Box is referenced on a transfer order and cannot be removed|الصندوق مُشار إليه في أمر تحويل ولا يمكن إزالته
+Box is reserved on a Done transfer order; change the result after it is executed or cancelled|الصندوق محجوز في أمر تحويل مكتمل، غيّر النتيجة بعد تنفيذه أو إلغائه
+Box is reserved on a Done transfer order|الصندوق محجوز في أمر تحويل مكتمل
+Box not found|Box غير موجود
+Box Path deleted successfully|تم حذف مسار الصندوق بنجاح
+Box path does not exist or is inactive|مسار الصندوق غير موجود أو غير نشط
+Box Path not found|مسار الصندوق غير موجود
+BoxPath {(dto.IsActive ? 
+Cannot add details to an inactive memo|لا يمكن إضافة تفاصيل إلى مذكرة غير نشطة
+Cannot deactivate the last remaining active admin account|لا يمكن تعطيل آخر حساب مسؤول نشط متبقٍ
+Cannot delete details of an inactive memo|لا يمكن حذف تفاصيل مذكرة غير نشطة
+Cannot delete the last remaining admin account|لا يمكن حذف آخر حساب مسؤول متبقٍ
+Cannot delete: one or more release orders are already in use|لا يمكن الحذف: أمر صرف واحد أو أكثر قيد الاستخدام بالفعل
+Cannot delete: one or more release orders have already been Done or Executed
+Cannot delete: transfer order has already been Done or Executed|لا يمكن الحذف: أمر التحويل تم بالفعل أو نُفّذ
+Cannot delete: transfer order is already Done or Executed|لا يمكن الحذف: أمر التحويل تم بالفعل أو نُفّذ
+Cannot edit a work order after it has been received|لا يمكن تعديل أمر العمل بعد استلامه
+Cannot edit details of an inactive memo|لا يمكن تعديل تفاصيل مذكرة غير نشطة
+Cannot edit the certificate after its result has been set|لا يمكن تعديل الشهادة بعد تحديد نتيجتها
+Cannot start: {notFinished.Count} release order(s) not yet finished
+Cannot start: {notFinished.Count} release order(s) not yet finished|لا يمكن البدء: {notFinished.Count} أمر(أوامر) صرف لم تنتهِ بعد
+Category {(dto.IsActive ? 
+Category deleted successfully|تم حذف الفئة بنجاح
+Category does not exist or is inactive|الفئة غير موجود أو غير نشط
+Category not found|الفئة غير موجود
+Certificate of analysis {(dto.IsActive ? 
+Certificate of analysis deleted successfully|تم حذف شهادة التحليل بنجاح
+Certificate of analysis is not applicable for filling materials|شهادة التحليل لا تنطبق على مواد التعبئة
+Certificate of analysis is required for non-filling materials|شهادة التحليل مطلوبة للمواد غير مواد التعبئة
+Certificate of analysis not found|شهادة التحليل غير موجود
+Certificate of Analysis not found|شهادة التحليل غير موجودة
+Certificate requires a manufacturing or sedimentary sample|الشهادة تتطلب عينة تصنيع أو عينة راسبية
+Cleaning request {(dto.IsActive ? 
+Cleaning request deleted successfully|تم حذف طلب التنظيف بنجاح
+Cleaning request not found|طلب التنظيف غير موجود
+CleaningType and RelatedId must be sent together|يجب إرسال نوع التنظيف والمعرّف المرتبط معاً
+clothe {(dto.IsActive ? 
+clothe deleted successfully|تم حذف القطعة القماشية بنجاح
+Clothe does not exist|القطعة القماشية غير موجود
+Clothe not found|القطعة القماشية غير موجود
+Clothe type not found|نوع القماش غير موجود
+Completion can only be edited after the work order is finished|لا يمكن تعديل الإكمال إلا بعد انتهاء أمر العمل
+Contract review {(dto.IsActive ? 
+Contract review deleted successfully|تم حذف مراجعة العقد بنجاح
+Contract review does not exist or is inactive|مراجعة العقد غير موجود أو غير نشط
+Contract review not found|مراجعة العقد غير موجود
+Contract Review not found|مراجعة العقد غير موجودة
+ContractReviewId and ManufacturingOrderId must not be set|يجب عدم تعيين معرف مراجعة العقد ومعرف أمر التصنيع معاً
+ContractReviewId is required for a supplier sample|معرف مراجعة العقد مطلوب لعينة المورد
+Could not determine the step before filling for this protocol
+Could not resolve origin for box {box.Barcode}|تعذر تحديد أصل الصندوق {box.Barcode}
+Could not resolve origin for box {line.Uom.Barcode}|تعذر تحديد أصل الصندوق {line.Uom.Barcode}
+Current step is not part of this protocol|الخطوة الحالية ليست جزءاً من هذا البروتوكول
+Delivery date must be after the creation date|يجب أن يكون تاريخ التسليم بعد تاريخ الإنشاء
+Delivery sample is not linked to a box|عينة التسليم غير مرتبطة بصندوق
+Department {(dto.IsActive ? 
+Department deleted successfully|تم حذف القسم بنجاح
+Department does not exist or is inactive|القسم غير موجود أو غير نشط
+Department name is required
+Department name is required|اسم القسم مطلوب
+Department not found|القسم غير موجود
+Detail deleted successfully|تم حذف التفصيل بنجاح
+Detail not found|التفصيل غير موجود
+Drying report not found|تقرير التجفيف غير موجود
+Duplicate big UOM in selection|وحدة قياس كبيرة مكررة في الاختيار
+Duplicate filling-material UOM in selection|وحدة قياس مادة تعبئة مكررة في الاختيار
+Duplicate packaging material in selection|مادة تعبئة وتغليف مكررة في الاختيار
+Duplicate UOM in lines|وحدة قياس مكررة في السطور
+Duplicate UOM in packaging material {m.MaterialNumber}|وحدة قياس مكررة في مادة التعبئة والتغليف {m.MaterialNumber}
+entity is required|الكيان مطلوب
+Expected delivery date cannot be before the creation date|لا يمكن أن يكون تاريخ التسليم المتوقع قبل تاريخ الإنشاء
+Failed to assign roles|فشل في تعيين الأدوار
+Fill is only available while the order is InProgress
+Fill is only available while the order is InProgress|التعبئة متاحة فقط عندما يكون الأمر قيد التنفيذ
+Filling certificate {(dto.IsActive ? 
+Filling certificate can only be created for filling-material samples|لا يمكن إنشاء شهادة تعبئة إلا لعينات مواد التعبئة
+Filling certificate deleted successfully|تم حذف شهادة التعبئة بنجاح
+Filling certificate does not exist or is inactive|شهادة التعبئة غير موجود أو غير نشط
+Filling certificate is only valid for filling materials|شهادة التعبئة صالحة فقط لمواد التعبئة
+Filling certificate is required for filling materials|شهادة التعبئة مطلوبة لمواد التعبئة
+Filling certificate not found|شهادة التعبئة غير موجود
+Filling certificate only supports supplier and delivery samples|شهادة التعبئة تدعم فقط عينات المورد وعينات التسليم
+Filling certificate's sample does not belong to this contract review|عينة شهادة التعبئة لا تنتمي إلى مراجعة العقد هذه
+Filling is not complete; product weight remaining must be zero
+Filling is only available while the order is InProgress
+Filling material does not exist or is inactive
+Filling material does not exist or is inactive|مادة التعبئة غير موجود أو غير نشط
+Filling material has only {fillingAvailability} available in Filling Accepted (requested {dto.FillingMaterialUnits} units)
+Filling material has only {fillingAvailable} available in Filling Accepted
+Filling material samples use the filling certificate flow, not the standard certificate of analysis|عينات مواد التعبئة تستخدم مسار شهادة التعبئة وليس شهادة التحليل القياسية
+Filling material UOM not found
+Filling order {(dto.IsActive ? 
+Filling order deleted successfully|تم حذف أمر التعبئة بنجاح
+Filling order has no release orders|أمر التعبئة لا يحتوي على أوامر صرف
+Filling order not found|أمر التعبئة غير موجود
+Filling-material UOM has only {fillUom.Quantity}, need {order.Split}|وحدة قياس مادة التعبئة تحتوي فقط على {fillUom.Quantity}، المطلوب {order.Split}
+Filling-material UOM is not a material box|وحدة قياس مادة التعبئة ليست صندوق مادة
+Filling-material UOM is not at Virtual Filling|وحدة قياس مادة التعبئة ليست في موقع التعبئة الافتراضي
+Filling-material UOM not found|وحدة قياس مادة التعبئة غير موجودة
+Filling-material UOM's material is not allowed on this order|مادة وحدة قياس التعبئة غير مسموح بها في هذا الأمر
+Finish requires the order to be InProgress|الإنهاء يتطلب أن يكون الأمر قيد التنفيذ
+Finish-Filling requires the order to be InProgress
+Get-Filling is only available while the order is InProgress
+Get-Filling is only available while the order is InProgress|الحصول على التعبئة متاح فقط عندما يكون الأمر قيد التنفيذ
+Impurity material does not exist or is inactive|مادة الشوائب غير موجودة أو غير نشطة
+Impurity material is only valid for storage products|مادة الشوائب صالحة فقط لمنتجات التخزين
+Inventory does not exist or is inactive|المخزون غير موجود أو غير نشط
+Inventory has no accepted zone|المخزون لا يحتوي على منطقة مقبول
+Inventory has no quarantine zone|المخزون لا يحتوي على منطقة حجر
+Inventory has no such source zone|المخزون لا يحتوي على منطقة المصدر هذه
+Inventory is missing a quarantine or accepted zone|المخزون يفتقد منطقة حجر أو منطقة مقبول
+Inventory is missing a source or quarantine zone|المخزون يفتقد منطقة مصدر أو منطقة حجر
+Lab equipment {(dto.IsActive ? 
+Lab equipment deleted successfully|تم حذف معدات المختبر بنجاح
+Lab equipment not found|معدات المختبر غير موجود
+Line quantity exceeds box quantity for {box.Barcode}|كمية السطر تتجاوز كمية الصندوق {box.Barcode}
+Location does not exist or is inactive|الموقع غير موجود أو غير نشط
+Location is not a transient virtual location|الموقع ليس موقعاً افتراضياً انتقالياً
+Location not found|الموقع غير موجود
+Loss percentage {clientLoss} does not match computed {computedLoss}|نسبة الفاقد {clientLoss} لا تطابق النسبة المحسوبة {computedLoss}
+Lot code is only valid for storage products|رمز التشغيلة صالح فقط لمنتجات التخزين
+Machine {(dto.IsActive ? 
+Machine deleted successfully|تم حذف الآلة بنجاح
+Machine does not exist or is inactive|الآلة غير موجود أو غير نشط
+Machine not found|الآلة غير موجود
+Machines do not exist or are inactive: {string.Join(|الآلات غير موجودة أو غير نشطة: {string.Join(
+Maintenance cell marked as completed|تم تعليم خلية الصيانة كمكتملة
+Maintenance schedule {(dto.IsActive ? 
+Maintenance schedule deleted successfully|تم حذف جدول الصيانة بنجاح
+Maintenance schedule not found|جدول الصيانة غير موجود
+Manufacturing and sedimentary samples use the manufacturing certificate flow, not the standard certificate of analysis|عينات التصنيع والعينات الراسبية تستخدم مسار شهادة التصنيع وليس شهادة التحليل القياسية
+Manufacturing and sedimentary samples use the manufacturing certificate flow|عينات التصنيع والعينات الراسبية تستخدم مسار شهادة التصنيع
+Manufacturing certificate {(dto.IsActive ? 
+Manufacturing certificate deleted successfully|تم حذف شهادة التصنيع بنجاح
+Manufacturing certificate not found|شهادة التصنيع غير موجود
+Manufacturing order {(dto.IsActive ? 
+Manufacturing order deleted successfully
+Manufacturing order does not exist|أمر التصنيع غير موجود
+Manufacturing order has no protocol
+Manufacturing order has no protocol|أمر التصنيع لا يحتوي على بروتوكول
+Manufacturing order has no release orders
+Manufacturing order is not InProgress
+Manufacturing order not found
+Manufacturing sample does not belong to this manufacturing order
+Manufacturing sample not found
+ManufacturingOrderId is required for this sample type|معرف أمر التصنيع مطلوب لهذا النوع من العينات
+Material {(dto.IsActive ? 
+Material {d.MaterialId} does not exist or is inactive|المادة {d.MaterialId} غير موجودة أو غير نشطة
+Material {line.MaterialId} has only {available} available
+Material {line.MaterialId} has only {available} available (requested {line.Quantity})
+Material deleted successfully|تم حذف المادة بنجاح
+Material does not exist or is inactive|المادة غير موجود أو غير نشط
+Material from RFQ does not exist|المادة من طلب عرض السعر غير موجودة
+Material not found
+Material not found|المادة غير موجود
+Material Type {(dto.IsActive ? 
+Material type '{material.MaterialType.NameEn}' has no flow configured|نوع المادة '{material.MaterialType.NameEn}' ليس لديه مسار مُعد
+Material Type deleted successfully|تم حذف نوع المادة بنجاح
+Material type does not exist or is inactive|نوع المادة غير موجود أو غير نشط
+Material type has no flow configured|نوع المادة ليس لديه مسار مُعد
+Material Type not found|نوع المادة غير موجود
+Material type's flow has no steps|مسار نوع المادة لا يحتوي على خطوات
+Materials do not exist or are inactive: {string.Join(
+Materials do not exist or are inactive: {string.Join(|المواد غير موجودة أو غير نشطة: {string.Join(
+Max must be greater than or equal to Min|يجب أن يكون الحد الأقصى أكبر من أو يساوي الحد الأدنى
+Memo {(dto.IsActive ? 
+Memo deleted successfully|تم حذف المذكرة بنجاح
+Memo not found|المذكرة غير موجود
+Memo out {(dto.IsActive ? 
+Memo out deleted successfully|تم حذف مذكرة الإخراج بنجاح
+Memo out has no transfer order|مذكرة الإخراج لا تحتوي على أمر تحويل
+Memo out not found|مذكرة الإخراج غير موجود
+Name and Code are both required|الاسم والرمز مطلوبان كلاهما
+New lines must be of the same kind as the memo out|يجب أن تكون السطور الجديدة من نفس نوع مذكرة الإخراج
+New lines must be of the same material|يجب أن تكون السطور الجديدة من نفس المادة
+New lines must be of the same product|يجب أن تكون السطور الجديدة من نفس المنتج
+New password and confirmation do not match|كلمة المرور الجديدة وتأكيدها غير متطابقين
+New password must be different from the old password|يجب أن تكون كلمة المرور الجديدة مختلفة عن القديمة
+No boxes were scanned|لم يتم مسح أي صناديق
+No fill actions have been recorded
+No fills recorded|لا توجد تعبئات مسجلة
+No protocol provided and the product has no default protocol
+No source boxes for this manufacturing order
+Not all boxes are at the {stepName} step
+Notification marked as read|تم تعليم الإشعار كمقروء
+Notification not found|الإشعار غير موجود
+One or more additional materials are not of material type 'filling'|مادة إضافية واحدة أو أكثر ليست من نوع مادة 'تعبئة'
+One or more additional materials do not exist or are inactive|مادة إضافية واحدة أو أكثر غير موجودة أو غير نشطة
+One or more big UOMs do not exist|وحدة قياس كبيرة واحدة أو أكثر غير موجودة
+One or more filling-material UOMs do not exist|وحدة قياس مادة تعبئة واحدة أو أكثر غير موجودة
+One or more UOMs do not exist for packaging material {m.MaterialNumber}|وحدة قياس واحدة أو أكثر غير موجودة لمادة التعبئة والتغليف {m.MaterialNumber}
+One or more UOMs do not exist|وحدة قياس واحدة أو أكثر غير موجودة
+Only a Done transfer order can be finished|يمكن إنهاء أمر التحويل المكتمل فقط
+Only a Received work order can be finished|يمكن إنهاء أمر العمل المستلم فقط
+Only Done accepting orders can be executed|يمكن تنفيذ أوامر القبول المكتملة فقط
+Only Done filling orders can be started|يمكن بدء أوامر التعبئة المكتملة فقط
+Only Done manufacturing orders can be cancelled. Use Delete for New.
+Only Done manufacturing orders can be started
+Only Done memo outs can be executed|يمكن تنفيذ مذكرات الإخراج المكتملة فقط
+Only Done quarantine orders can be executed|يمكن تنفيذ أوامر الحجر المكتملة فقط
+Only Material is supported for now|المواد فقط مدعومة حالياً
+Only New accepting orders can be deleted|يمكن حذف أوامر القبول الجديدة فقط
+Only New accepting orders can be edited|يمكن تعديل أوامر القبول الجديدة فقط
+Only New accepting orders can be marked as Done|يمكن تعليم أوامر القبول الجديدة كمكتملة فقط
+Only New filling orders can be deleted|يمكن حذف أوامر التعبئة الجديدة فقط
+Only New filling orders can be edited|يمكن تعديل أوامر التعبئة الجديدة فقط
+Only New filling orders can be marked as Done|يمكن تعليم أوامر التعبئة الجديدة كمكتملة فقط
+Only New manufacturing orders can be deleted
+Only New manufacturing orders can be edited
+Only New manufacturing orders can be marked as Done
+Only New memo outs can be deleted|يمكن حذف مذكرات الإخراج الجديدة فقط
+Only New memo outs can be edited|يمكن تعديل مذكرات الإخراج الجديدة فقط
+Only New memo outs can be marked as Done|يمكن تعليم مذكرات الإخراج الجديدة كمكتملة فقط
+Only New quarantine orders can be deleted|يمكن حذف أوامر الحجر الجديدة فقط
+Only New quarantine orders can be edited|يمكن تعديل أوامر الحجر الجديدة فقط
+Only New quarantine orders can be marked as Done|يمكن تعليم أوامر الحجر الجديدة كمكتملة فقط
+Order has no lines to compare against|الأمر لا يحتوي على سطور للمقارنة
+Order has no transfer order|الأمر لا يحتوي على أمر تحويل
+Packaging material {m.MaterialNumber} is not of material type 'filling'|مادة التعبئة والتغليف {m.MaterialNumber} ليست من نوع مادة 'تعبئة'
+Packaging material {pm.MaterialId} does not exist or is inactive|مادة التعبئة والتغليف {pm.MaterialId} غير موجودة أو غير نشطة
+Packaging materials cannot include the primary filling material|لا يمكن أن تتضمن مواد التعبئة والتغليف مادة التعبئة الأساسية
+Packaging materials cannot overlap with additional filling materials|لا يمكن أن تتداخل مواد التعبئة والتغليف مع مواد التعبئة الإضافية
+Password changed successfully|تم تغيير كلمة المرور بنجاح
+Preparing order {(dto.IsActive ? 
+Preparing order deleted successfully|تم حذف أمر التجهيز بنجاح
+Preparing order is already completed|أمر التجهيز مكتمل بالفعل
+Preparing order not found|أمر التجهيز غير موجود
+Product {(dto.IsActive ? 
+Product deleted successfully|تم حذف المنتج بنجاح
+Product does not exist or is inactive
+Product has no lot code and no English name to fall back on
+Product kind cannot be changed. Delete and recreate if needed.|لا يمكن تغيير نوع المنتج. احذفه وأعد إنشاءه إذا لزم الأمر.
+Product not found|المنتج غير موجود
+Products-produced is the first step of this material's flow; release is not possible|المنتجات المنتجة هي الخطوة الأولى في مسار هذه المادة، الصرف غير ممكن
+Protocol {(dto.IsActive ? 
+protocol deleted successfully|تم حذف البروتوكول بنجاح
+Protocol does not exist or is inactive
+Protocol does not exist or is inactive|البروتوكول غير موجود أو غير نشط
+Protocol has no steps configured|البروتوكول لا يحتوي على خطوات مُعدة
+Protocol has no steps with virtual locations
+Protocol has no steps with virtual locations configured|البروتوكول لا يحتوي على خطوات بمواقع افتراضية مُعدة
+Protocol is not a manufacturing protocol
+Protocol is not a manufacturing protocol|البروتوكول ليس بروتوكول تصنيع
+Protocol is not a preparing protocol|البروتوكول ليس بروتوكول تجهيز
+Protocol is only valid for storage products|البروتوكول صالح فقط لمنتجات التخزين
+Protocol not found|البروتوكول غير موجود
+Protocol Type does not exist or is inactive|Protocol Type غير موجود أو غير نشط
+Purchase order {(dto.IsActive ? 
+Purchase order deleted successfully|تم حذف أمر الشراء بنجاح
+Purchase order does not exist or is inactive|أمر الشراء غير موجود أو غير نشط
+Purchase order has no linked contract review / RFQ chain|أمر الشراء لا يحتوي على سلسلة مراجعة عقد / طلب عرض سعر مرتبطة
+Purchase order not found|أمر الشراء غير موجود
+Purification report not found|تقرير التنقية غير موجود
+Quarantine order {(dto.IsActive ? 
+Quarantine order deleted successfully|تم حذف أمر الحجر بنجاح
+Quarantine order not found|أمر الحجر غير موجود
+Rejection reason is only allowed when the result is Rejected|سبب الرفض مسموح فقط عندما تكون النتيجة مرفوض
+Rejection reason is required when the result is Rejected|سبب الرفض مطلوب عندما تكون النتيجة مرفوض
+Release order {(dto.IsActive ? 
+Release order deleted successfully|تم حذف أمر الصرف بنجاح
+Release order not found|أمر الصرف غير موجود
+Result must be Accepted or Rejected; Pending cannot be set via this endpoint|يجب أن تكون النتيجة مقبول أو مرفوض، لا يمكن تعيين قيد الانتظار عبر نقطة النهاية هذه
+RFQ {(dto.IsActive ? 
+RFQ deleted successfully|تم حذف طلب عرض السعر بنجاح
+RFQ does not exist or is inactive|طلب عرض السعر غير موجود أو غير نشط
+RFQ not found|طلب عرض السعر غير موجود
+Role '{dto.Role}' assigned to user {user.Email}|تم تعيين الدور '{dto.Role}' للمستخدم {user.Email}
+Role '{dto.Role}' does not exist|الدور '{dto.Role}' غير موجود
+Role '{role}' does not exist|الدور '{role}' غير موجود
+Roles Was Removed|تمت إزالة الأدوار
+Sample {(dto.IsActive ? 
+Sample deleted successfully|تم حذف العينة بنجاح
+Sample does not belong to the specified manufacturing order|العينة لا تنتمي إلى أمر التصنيع المحدد
+Sample does not exist or is inactive|العينة غير موجود أو غير نشط
+Sample is not a manufacturing sample
+Sample is not a sedimentary sample
+Sample not found|العينة غير موجود
+Scale {(dto.IsActive ? 
+Scale deleted successfully|تم حذف الميزان بنجاح
+Scale does not exist or is inactive|الميزان غير موجود أو غير نشط
+Scale equalization deleted successfully|تم حذف معايرة الميزان بنجاح
+Scale equalization not found|معايرة الميزان غير موجود
+Scale not found|الميزان غير موجود
+Scanned UOMs do not match the memo out's UOMs exactly|وحدات القياس الممسوحة لا تطابق وحدات قياس مذكرة الإخراج تماماً
+Scanned UOMs do not match the order's UOMs exactly|وحدات القياس الممسوحة لا تطابق وحدات قياس الأمر تماماً
+Scanned UOMs do not match the preparing order's UOMs exactly|وحدات القياس الممسوحة لا تطابق وحدات قياس أمر التجهيز تماماً
+Schedule detail not found|تفصيل الجدول غير موجود
+Scrap is only available while the order is InProgress|الإتلاف متاح فقط عندما يكون الأمر قيد التنفيذ
+Scrap order {(dto.IsActive ? 
+Scrap order deleted successfully|تم حذف أمر الإتلاف بنجاح
+Scrap order not found|أمر الإتلاف غير موجود
+Sedimentary material does not exist or is inactive|مادة الرواسب غير موجودة أو غير نشطة
+Sedimentary material is only valid for storage products|مادة الرواسب صالحة فقط لمنتجات التخزين
+Sedimentary sample does not belong to this manufacturing order
+Sedimentary sample not found
+Selected material is not of material type 'filling'
+Selected material is not of material type 'filling'|المادة المحددة ليست من نوع مادة 'تعبئة'
+Selected product is not of kind Sellable|المنتج المحدد ليس من نوع قابل للبيع
+Sellable product does not exist or is inactive|Sellable product غير موجود أو غير نشط
+Sellable product has no source (storage) product|المنتج القابل للبيع لا يحتوي على منتج مصدر (تخزين)
+Sellable product has no weight configured|المنتج القابل للبيع لا يحتوي على وزن مُعد
+Shelf {(dto.IsActive ? 
+Shelf deleted successfully|تم حذف الرف بنجاح
+Shelf does not belong to the box's location|الرف لا ينتمي إلى موقع الصندوق
+Shelf does not belong to the receiving location|الرف لا ينتمي إلى موقع الاستلام
+Shelf does not exist or is inactive|الرف غير موجود أو غير نشط
+Shelf not found|الرف غير موجود
+Sold location is not seeded|موقع المباع غير مُهيأ
+Some additional materials are not filling-type|بعض المواد الإضافية ليست من نوع تعبئة
+Some big UOMs are invalid (wrong kind/product/location or zero quantity)|بعض وحدات القياس الكبيرة غير صالحة (نوع/منتج/موقع خاطئ أو كمية صفر)
+Some filling-material UOMs are invalid (wrong kind/material/location or zero quantity)|بعض وحدات قياس مواد التعبئة غير صالحة (نوع/مادة/موقع خاطئ أو كمية صفر)
+Source cannot be the scrap location|لا يمكن أن يكون المصدر موقع الإتلاف
+Source cannot be the supplier return location|لا يمكن أن يكون المصدر موقع إرجاع المورد
+Source inventory has no Accepted zone|مخزون المصدر لا يحتوي على منطقة مقبول
+Source location does not exist or is inactive|Source location غير موجود أو غير نشط
+Source must be Filling Quarantine for filling materials|يجب أن يكون المصدر حجر التعبئة لمواد التعبئة
+Source must be the entry location of this material's flow|يجب أن يكون المصدر موقع الدخول لمسار هذه المادة
+Source product cannot be the product itself|لا يمكن أن يكون المنتج المصدر هو المنتج نفسه
+Source product does not exist or is inactive|المنتج المصدر غير موجود أو غير نشط
+Source product is only valid for sellable products|المنتج المصدر صالح فقط للمنتجات القابلة للبيع
+Source product is required for sellable products|المنتج المصدر مطلوب للمنتجات القابلة للبيع
+Source product must be a Storage product|يجب أن يكون المنتج المصدر منتج تخزين
+Source zone must be Accepted or Rejected|يجب أن تكون منطقة المصدر مقبول أو مرفوض
+Step {(dto.IsActive ? 
+Step {stepId} does not exist or is inactive|Step {stepId} غير موجود أو غير نشط
+Step deleted successfully|تم حذف الخطوة بنجاح
+Step does not belong to the manufacturing order's protocol|الخطوة لا تنتمي إلى بروتوكول أمر التصنيع
+Step does not exist|الخطوة غير موجود
+Step not found|الخطوة غير موجود
+Step type {(dto.IsActive ? 
+Step type deleted successfully|تم حذف نوع الخطوة بنجاح
+Step type does not exist or is inactive|نوع الخطوة غير موجود أو غير نشط
+Step type not found|نوع الخطوة غير موجود
+Sterilization report not found|تقرير التعقيم غير موجود
+Stock move not found|Stock move غير موجود
+Supplier {(dto.IsActive ? 
+Supplier deleted successfully|تم حذف المورد بنجاح
+Supplier does not exist or is inactive|المورد غير موجود أو غير نشط
+Supplier for box {uomId} could not be determined; it cannot be returned|تعذر تحديد مورد الصندوق {uomId}؛ لا يمكن إرجاعه
+Supplier not found|المورد غير موجود
+Supplier return order {(dto.IsActive ? 
+Supplier return order deleted successfully|تم حذف أمر إرجاع المورد بنجاح
+Supplier return order not found|أمر إرجاع المورد غير موجود
+Target zone is missing from the inventory|منطقة الهدف مفقودة من المخزون
+Technical work order {(dto.IsActive ? 
+Technical work order deleted successfully|تم حذف أمر الشغل الفني بنجاح
+Technical work order not found|أمر الشغل الفني غير موجود
+Technician does not exist or is inactive|Technician غير موجود أو غير نشط
+The Current User Does Not Have Any Roles|المستخدم الحالي لا يملك أي أدوار
+The Role You Asked To Be Removed Is Not Found In The User Roles|الدور الذي طلبت إزالته غير موجود في أدوار المستخدم
+The same (machine, month, week) appears twice|نفس (الآلة، الشهر، الأسبوع) مكرر
+The same material cannot appear twice in one order
+The same material cannot appear twice in one plan|لا يمكن تكرار نفس المادة في خطة واحدة
+The same step cannot appear twice in one protocol|لا يمكن تكرار نفس الخطوة في بروتوكول واحد
+The same UOM cannot appear twice
+This account has been deactivated|تم تعطيل هذا الحساب
+This box already has 99 delivery samples; no further numbers available|هذا الصندوق لديه بالفعل 99 عينة تسليم؛ لا توجد أرقام أخرى متاحة
+This maintenance cell is already marked as completed|خلية الصيانة هذه مُعلَّمة كمكتملة بالفعل
+This material is not on the order's allowed filling-material list|هذه المادة ليست ضمن قائمة مواد التعبئة المسموح بها للأمر
+This material's flow does not include Preparing; it cannot have a preparing order|مسار هذه المادة لا يتضمن التجهيز؛ لا يمكن أن يكون لها أمر تجهيز
+This material's flow does not include Products-produced|مسار هذه المادة لا يتضمن المنتجات المنتجة
+This material's flow starts in Preparing; it cannot have a preparing order|مسار هذه المادة يبدأ في التجهيز؛ لا يمكن أن يكون لها أمر تجهيز
+This UOM has no units left
+This work order has already been received|تم استلام أمر العمل هذا بالفعل
+Transfer order not found|أمر التحويل غير موجود
+Unsupported entity: {entity.Value}|كيان غير مدعوم: {entity.Value}
+UOM has only {box.Quantity} units|وحدة القياس تحتوي فقط على {box.Quantity} وحدة
+UOM is not a big product UOM for this order's source product|وحدة القياس ليست وحدة قياس منتج كبيرة لمنتج المصدر الخاص بهذا الأمر
+UOM is not a material box
+UOM is not a material box|وحدة القياس ليست صندوق مادة
+UOM is not at Virtual Filling|وحدة القياس ليست في موقع التعبئة الافتراضي
+UOM is not in Virtual Filling
+UomId and ContractReviewId must not be set for manufacturing/sedimentary samples|يجب عدم تعيين معرف وحدة القياس ومعرف مراجعة العقد لعينات التصنيع/الراسبية
+UomId and ManufacturingOrderId must not be set for a supplier sample|يجب عدم تعيين معرف وحدة القياس ومعرف أمر التصنيع لعينة المورد
+uomId is required for a delivery sample number|معرف وحدة القياس مطلوب لرقم عينة التسليم
+UomId is required for a delivery/preparing sample|معرف وحدة القياس مطلوب لعينة تسليم/تجهيز
+UOM's material is not on the order's allowed filling-material list|مادة وحدة القياس ليست ضمن قائمة مواد التعبئة المسموح بها للأمر
+User {(dto.IsActive ? 
+User created successfully|تم إنشاء المستخدم بنجاح
+User deleted successfully|تم حذف المستخدم بنجاح
+User not found|المستخدم غير موجود
+Virtual location does not exist or is inactive|Virtual location غير موجود أو غير نشط
+Virtual locations have no shelves|المواقع الافتراضية لا تحتوي على أرفف
+Washing report not found|تقرير الغسيل غير موجود
+Weight is only valid for sellable products|الوزن صالح فقط للمنتجات القابلة للبيع
+Weight is required and must be greater than zero for sellable products|الوزن مطلوب ويجب أن يكون أكبر من صفر للمنتجات القابلة للبيع
+Weight must be greater than zero|يجب أن يكون الوزن أكبر من صفر
+Worker {(dto.IsActive ? 
+Worker deleted successfully|تم حذف العامل بنجاح
+Worker does not exist or is inactive
+Worker does not exist or is inactive|العامل غير موجود أو غير نشط
+Worker not found|العامل غير موجود
+Year must be between 2000 and 2100|يجب أن تكون السنة بين 2000 و 2100
+you cannot remove the admin role from another admin|لا يمكنك إزالة دور المسؤول من مسؤول آخر

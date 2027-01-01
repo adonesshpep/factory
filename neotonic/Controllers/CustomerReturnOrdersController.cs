@@ -20,10 +20,14 @@ namespace neotonic.Controllers
         private readonly AppDbContext _context;
         private readonly ITransferOrderService _transfer;
         private readonly IAuditLogService _audit;
+        private readonly INotificationService _notifications;
 
-        public CustomerReturnOrdersController(AppDbContext context, ITransferOrderService transfer, IAuditLogService audit)
+        public CustomerReturnOrdersController(AppDbContext context, ITransferOrderService transfer, IAuditLogService audit, INotificationService notifications)
         {
-            _context = context; _transfer = transfer; _audit = audit;
+            _context = context;
+            _transfer = transfer;
+            _audit = audit;
+            _notifications = notifications;
         }
 
         // ============================================================
@@ -136,7 +140,7 @@ namespace neotonic.Controllers
             var order = await _context.CustomerReturnOrders
                 .Include(o => o.TransferOrder)
                 .FirstOrDefaultAsync(o => o.Id == id);
-            if (order is null) return NotFound(new { message = "Customer return order not found" });
+            if (order is null) return NotFound(new { message = "Customer return order not found|أمر إرجاع العميل غير موجود" });
             if (order.TransferOrder is null || order.TransferOrderId is null)
                 return Conflict(new { message = "Order has no transfer order" });
             if (order.TransferOrder.Status != TransferOrderStatuses.New)
@@ -198,7 +202,7 @@ namespace neotonic.Controllers
         public async Task<IActionResult> SetLines(int id, DTOs.SetTransferLinesDto dto)
         {
             var order = await _context.CustomerReturnOrders.FirstOrDefaultAsync(o => o.Id == id);
-            if (order is null) return NotFound(new { message = "Customer return order not found" });
+            if (order is null) return NotFound(new { message = "Customer return order not found|أمر إرجاع العميل غير موجود" });
             if (order.TransferOrderId is null) return BadRequest(new { message = "Order has no transfer order" });
 
             try
@@ -223,10 +227,18 @@ namespace neotonic.Controllers
         public async Task<IActionResult> MarkDone(int id)
         {
             var order = await _context.CustomerReturnOrders.FirstOrDefaultAsync(o => o.Id == id);
-            if (order is null || order.TransferOrderId is null) return NotFound(new { message = "Customer return order not found" });
+            if (order is null || order.TransferOrderId is null) return NotFound(new { message = "Customer return order not found|أمر إرجاع العميل غير موجود" });
 
             try { await _transfer.MarkDoneAsync(order.TransferOrderId.Value); }
             catch (InvalidOperationException ex) { return BadRequest(new { message = ex.Message }); }
+
+            await _notifications.NotifyRolesAsync(
+                new[] { "Warehouse", "Warehouse Keeper" },
+                $"Customer return order {order.Number} is Done; finish it to receive the returned boxes|أمر إرجاع العميل {order.Number} مكتمل؛ قم بإنهائه لاستلام الصناديق المرتجعة",
+                NotificationRelatedTypes.CustomerReturnOrderDone,
+                relatedId: order.Id,
+                type: NotificationKinds.Action);
+            await _context.SaveChangesAsync();
 
             await _audit.LogAsync(User, "MarkCustomerReturnOrderDone",
                 $"Marked customer return order '{order.Number}' Done (Id: {order.Id})",
@@ -243,10 +255,12 @@ namespace neotonic.Controllers
         public async Task<IActionResult> Cancel(int id)
         {
             var order = await _context.CustomerReturnOrders.FirstOrDefaultAsync(o => o.Id == id);
-            if (order is null || order.TransferOrderId is null) return NotFound(new { message = "Customer return order not found" });
+            if (order is null || order.TransferOrderId is null) return NotFound(new { message = "Customer return order not found|أمر إرجاع العميل غير موجود" });
 
             try { await _transfer.CancelAsync(order.TransferOrderId.Value); }
             catch (InvalidOperationException ex) { return BadRequest(new { message = ex.Message }); }
+
+            await _notifications.MarkRelatedDoneAsync(NotificationRelatedTypes.CustomerReturnOrderDone, order.Id);
 
             await _audit.LogAsync(User, "CancelCustomerReturnOrder",
                 $"Cancelled customer return order '{order.Number}' (Id: {order.Id})",
@@ -263,10 +277,12 @@ namespace neotonic.Controllers
         public async Task<IActionResult> Finish(int id, FinishTransferOrderDto dto)
         {
             var order = await _context.CustomerReturnOrders.FirstOrDefaultAsync(o => o.Id == id);
-            if (order is null || order.TransferOrderId is null) return NotFound(new { message = "Customer return order not found" });
+            if (order is null || order.TransferOrderId is null) return NotFound(new { message = "Customer return order not found|أمر إرجاع العميل غير موجود" });
 
             try { await _transfer.FinishAsync(order.TransferOrderId.Value, dto.ScannedUomIds); }
             catch (InvalidOperationException ex) { return BadRequest(new { message = ex.Message }); }
+
+            await _notifications.MarkRelatedDoneAsync(NotificationRelatedTypes.CustomerReturnOrderDone, order.Id);
 
             await _audit.LogAsync(User, "FinishCustomerReturnOrder",
                 $"Finished customer return order '{order.Number}' (Id: {order.Id}, scanned {dto.ScannedUomIds.Count})",
@@ -353,7 +369,7 @@ namespace neotonic.Controllers
         public async Task<IActionResult> GetOne(int id)
         {
             var exists = await _context.CustomerReturnOrders.AnyAsync(o => o.Id == id);
-            if (!exists) return NotFound(new { message = "Customer return order not found" });
+            if (!exists) return NotFound(new { message = "Customer return order not found|أمر إرجاع العميل غير موجود" });
             return Ok(await ToResponseDto(id));
         }
 
@@ -362,7 +378,7 @@ namespace neotonic.Controllers
         public async Task<IActionResult> ChangeStatus(int id, DTOs.ChangeStatusDto dto)
         {
             var order = await _context.CustomerReturnOrders.FindAsync(id);
-            if (order is null) return NotFound(new { message = "Customer return order not found" });
+            if (order is null) return NotFound(new { message = "Customer return order not found|أمر إرجاع العميل غير موجود" });
 
             order.IsActive = dto.IsActive;
             await _context.SaveChangesAsync();
@@ -381,11 +397,11 @@ namespace neotonic.Controllers
             var order = await _context.CustomerReturnOrders
                 .Include(o => o.TransferOrder)
                 .FirstOrDefaultAsync(o => o.Id == id);
-            if (order is null) return NotFound(new { message = "Customer return order not found" });
+            if (order is null) return NotFound(new { message = "Customer return order not found|أمر إرجاع العميل غير موجود" });
 
             if (order.TransferOrder is not null
                 && order.TransferOrder.Status is not (TransferOrderStatuses.New or TransferOrderStatuses.Cancelled))
-                return Conflict(new { message = "Cannot delete: transfer order has already been Done or Executed" });
+                return Conflict(new { message = "Cannot delete: transfer order has already been Done or Executed|لا يمكن الحذف: أمر التحويل تم بالفعل أو نُفّذ" });
 
             _context.CustomerReturnOrders.Remove(order);
             if (order.TransferOrder is not null) _context.TransferOrders.Remove(order.TransferOrder);
@@ -393,11 +409,13 @@ namespace neotonic.Controllers
             try { await _context.SaveChangesAsync(); }
             catch (DbUpdateException) { return Conflict(await _context.GetDeleteConflictsAsync(order)); }
 
+            await _notifications.MarkRelatedDoneAsync(NotificationRelatedTypes.CustomerReturnOrderDone, order.Id);
+
             await _audit.LogAsync(User, "DeleteCustomerReturnOrder",
                 $"Deleted customer return order '{order.Number}' (Id: {order.Id})",
                 HttpContext.Connection.RemoteIpAddress?.ToString());
 
-            return Ok(new { message = "Customer return order deleted successfully" });
+            return Ok(new { message = "Customer return order deleted successfully|تم حذف أمر إرجاع العميل بنجاح" });
         }
 
         // ============================================================

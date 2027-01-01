@@ -20,12 +20,14 @@ namespace neotonic.Controllers
         private readonly AppDbContext _context;
         private readonly ITransferOrderService _transfer;
         private readonly IAuditLogService _audit;
+        private readonly INotificationService _notifications;
 
-        public ScrapOrdersController(AppDbContext context, ITransferOrderService transfer, IAuditLogService audit)
+        public ScrapOrdersController(AppDbContext context, ITransferOrderService transfer, IAuditLogService audit, INotificationService notifications)
         {
             _context = context;
             _transfer = transfer;
             _audit = audit;
+            _notifications = notifications;
         }
 
         [Authorize(Roles = "Admin, Manager, Technical, Lab, Warehouse, Warehouse Keeper, Sales, Production, Quality Manager, QA, Maintenance, Accounting, Financial Manager, Marketing Manager, Marketing Representative, HR, User, MultiRoles")]
@@ -120,6 +122,8 @@ namespace neotonic.Controllers
             }
             catch (InvalidOperationException ex) { return BadRequest(new { message = ex.Message }); }
 
+            await _notifications.CloseRejectedCertificateTasksForBoxesAsync(dto.Lines.Select(l => l.UomId));
+
             await _audit.LogAsync(User, "SetScrapOrderLines",
                 $"Set {dto.Lines.Count} line(s) on scrap order '{order.Number}' (Id: {order.Id})",
                 HttpContext.Connection.RemoteIpAddress?.ToString());
@@ -136,6 +140,14 @@ namespace neotonic.Controllers
 
             try { await _transfer.MarkDoneAsync(order.TransferOrderId.Value); }
             catch (InvalidOperationException ex) { return BadRequest(new { message = ex.Message }); }
+
+            await _notifications.NotifyRolesAsync(
+                new[] { "Warehouse", "Warehouse Keeper" },
+                $"Scrap order {order.Number} is Done; finish it to move the boxes to Scrap|أمر الإتلاف {order.Number} مكتمل؛ قم بإنهائه لنقل الصناديق إلى الإتلاف",
+                NotificationRelatedTypes.ScrapOrderDone,
+                relatedId: order.Id,
+                type: NotificationKinds.Action);
+            await _context.SaveChangesAsync();
 
             await _audit.LogAsync(User, "MarkScrapOrderDone",
                 $"Marked scrap order '{order.Number}' Done (Id: {order.Id})",
@@ -154,6 +166,8 @@ namespace neotonic.Controllers
             try { await _transfer.CancelAsync(order.TransferOrderId.Value); }
             catch (InvalidOperationException ex) { return BadRequest(new { message = ex.Message }); }
 
+            await _notifications.MarkRelatedDoneAsync(NotificationRelatedTypes.ScrapOrderDone, order.Id);
+
             await _audit.LogAsync(User, "CancelScrapOrder",
                 $"Cancelled scrap order '{order.Number}' (Id: {order.Id})",
                 HttpContext.Connection.RemoteIpAddress?.ToString());
@@ -170,6 +184,8 @@ namespace neotonic.Controllers
 
             try { await _transfer.FinishAsync(order.TransferOrderId.Value, dto.ScannedUomIds); }
             catch (InvalidOperationException ex) { return BadRequest(new { message = ex.Message }); }
+
+            await _notifications.MarkRelatedDoneAsync(NotificationRelatedTypes.ScrapOrderDone, order.Id);
 
             await _audit.LogAsync(User, "FinishScrapOrder",
                 $"Finished scrap order '{order.Number}' (Id: {order.Id}, scanned {dto.ScannedUomIds.Count})",
@@ -259,6 +275,8 @@ namespace neotonic.Controllers
                 var conflictPayload = await _context.GetDeleteConflictsAsync(order);
                 return Conflict(conflictPayload);
             }
+
+            await _notifications.MarkRelatedDoneAsync(NotificationRelatedTypes.ScrapOrderDone, order.Id);
 
             await _audit.LogAsync(User, "DeleteScrapOrder",
                 $"Deleted scrap order '{order.Number}' (Id: {order.Id})",
